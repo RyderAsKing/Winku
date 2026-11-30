@@ -16,9 +16,12 @@ interface EyeHandle {
 	noted(): void;
 	yawn(): void;
 	wipe(): void;
+	giggle(): void;
 }
 
 const SLEEP_AFTER_MS = 10 * 60_000;
+/** Tickles this close together add up; the third in a row is hearts. */
+const TICKLE_STREAK_MS = 20_000;
 
 /** How long each mood shows after a reply, in ms. */
 const MOOD_MS: Record<MoodLook, number> = {
@@ -39,6 +42,12 @@ export class EyeController {
 	readonly state: EyeState = $derived(this.sleeping ? "sleeping" : (this.transient ?? this.activity));
 	/** Continuous loops allowed right now. */
 	readonly animate: boolean = $derived(this.barVisible && !this.sleeping && !this.reduceMotion);
+	/** Files are being dragged over Winku. */
+	dragging = $state(false);
+	/** The eyes may follow the pointer: awake, at rest or listening, and motion allowed. */
+	readonly follows: boolean = $derived(
+		!this.sleeping && !this.reduceMotion && !this.dragging && (this.state === "idle" || this.state === "listening"),
+	);
 
 	#handle: EyeHandle | undefined;
 	#transientTimer: ReturnType<typeof setTimeout> | undefined;
@@ -46,6 +55,7 @@ export class EyeController {
 	#idleTimer: ReturnType<typeof setTimeout> | undefined;
 	#errorTimer: ReturnType<typeof setTimeout> | undefined;
 	readonly #hearts = new HeartsGate();
+	#tickles: number[] = [];
 
 	constructor() {
 		const query = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -123,6 +133,41 @@ export class EyeController {
 
 	yawn() {
 		this.#handle?.yawn();
+	}
+
+	/**
+	 * A quick rub back and forth over the eyes. Asleep, they wake with a start; at rest they
+	 * giggle into happy arcs, and the third tickle in a row is hearts. Busy, they only giggle.
+	 */
+	tickled(now = Date.now()) {
+		const wasAsleep = this.sleeping;
+		this.touch();
+		this.#handle?.giggle();
+		if (wasAsleep) return this.#flash("surprised", 900);
+		if (this.activity !== "idle") return;
+		this.#tickles = [...this.#tickles.filter((t) => now - t < TICKLE_STREAK_MS), now];
+		if (this.#tickles.length >= 3) {
+			this.#tickles = [];
+			this.#flash("hearts", 2000);
+		} else this.#flash("happy", 1400);
+	}
+
+	/** Files came over Winku (true) or left or landed (false): wide eyes while they hover. */
+	setDragging(over: boolean) {
+		if (over === this.dragging) return;
+		this.dragging = over;
+		if (over) {
+			this.touch();
+			if (this.activity === "idle") {
+				clearTimeout(this.#transientTimer);
+				this.transient = "surprised";
+			}
+		} else if (this.transient === "surprised") this.#clearTransient();
+	}
+
+	/** Files landed and were attached: a pleased look. */
+	dropped() {
+		if (this.activity === "idle") this.#flash("happy", 1200);
 	}
 
 	#flash(transient: Transient, ms: number) {

@@ -205,6 +205,12 @@ pub fn draft_state(engine: State<'_, Engine>, draft: bool) {
     engine.activity.set_draft(draft);
 }
 
+/// The eyes may follow the pointer: report it (`ui` `gaze`) while true.
+#[tauri::command]
+pub fn gaze_follow(app: AppHandle, on: bool) {
+    crate::gaze::follow(&app, on);
+}
+
 #[tauri::command]
 pub fn context_menu(app: AppHandle) -> Result<(), String> {
     crate::menu::show_context_menu(&app)

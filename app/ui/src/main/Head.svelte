@@ -15,6 +15,7 @@
 	import Eyes from "../lib/eyes/Eyes.svelte";
 	import Dots from "../lib/eyes/Dots.svelte";
 	import { lookFor } from "../lib/eyes/look.ts";
+	import { gazeToward, TickleDetector } from "../lib/eyes/gaze.ts";
 	import Meta from "./Meta.svelte";
 	import { shell } from "../lib/shell.ts";
 	import { INPUT_LINES } from "./stage.ts";
@@ -58,6 +59,35 @@
 
 	let start: { x: number; y: number } | null = null;
 
+	// Dropped files' paths join the message, after anything already typed.
+	$effect(() => {
+		const add = app.insert;
+		if (add === null) return;
+		untrack(() => {
+			const before = text.trimEnd();
+			text = before ? `${before} ${add} ` : `${add} `;
+			app.insert = null;
+		});
+	});
+
+	// The eyes follow the pointer across the screen while they are awake and at rest (SPEC §4).
+	// The shell reports the pointer only while asked to.
+	let eyesButton: HTMLButtonElement | undefined = $state();
+	$effect(() => {
+		const on = app.eyes.follows;
+		void shell.gazeFollow(on).catch(() => {});
+		if (!on) app.pointer = null;
+	});
+	const follow = $derived.by((): [number, number] => {
+		const at = app.pointer;
+		if (!at || !eyesButton || !app.eyes.follows) return [0, 0];
+		const r = eyesButton.getBoundingClientRect();
+		return gazeToward(at.x - (r.left + r.width / 2), at.y - (r.top + r.height / 2), d.eye);
+	});
+
+	// A quick rub back and forth over the eyes, with no button down, tickles them.
+	const tickle = $derived(new TickleDetector(d.eye));
+
 	// A press doesn't focus the eyes (onmousedown): focus stays in the message box while the bar is
 	// dragged, and the next key press doesn't ring the eyes. Tab still reaches them.
 	function onpointerdown(event: PointerEvent) {
@@ -66,6 +96,7 @@
 	}
 
 	function onpointermove(event: PointerEvent) {
+		if (event.buttons === 0 && event.pointerType === "mouse" && tickle.move(event.timeStamp, event.clientX, event.clientY)) app.eyes.tickled();
 		if (!start) return;
 		if (Math.hypot(event.screenX - start.x, event.screenY - start.y) > 3) {
 			start = null;
@@ -165,6 +196,7 @@
 	class:tall={height > d.pillH}
 	class:travelling={app.travelling !== null}
 	class:arrived={app.arrived}
+	class:dragging={app.eyes.dragging}
 	style:--lean-x="{lean.x}px"
 	style:--lean-y="{lean.y}px"
 	style:width="{open ? width : d.pillW}px"
@@ -175,6 +207,7 @@
 	style:--radius="{d.pillH / 2}px"
 	style:--body-w="{width - d.pillW}px"
 	style:--eye="{d.eye}px"
+	style:--drop-tint={app.tint}
 >
 	<Dots
 		bind:this={dots}
@@ -191,12 +224,14 @@
 		level={app.talkLevel}
 	/>
 	<button
+		bind:this={eyesButton}
 		class="eyes"
 		type="button"
 		aria-label={open ? "Close Winku" : "Open Winku"}
 		{onpointerdown}
 		onmousedown={(event) => event.preventDefault()}
 		{onpointermove}
+		onpointerleave={() => tickle.reset()}
 		{onpointerup}
 		{oncontextmenu}
 		onclick={(event) => {
@@ -213,6 +248,7 @@
 			spacing={d.spacing}
 			animate={app.eyes.animate}
 			reduceMotion={app.eyes.reduceMotion}
+			{follow}
 		/>
 		{#if (app.updateReady || waiting > 0) && !open}
 			<span class="badges">
@@ -338,6 +374,24 @@
 		100% {
 			scale: 1;
 		}
+	}
+	/* Files held over Winku: the edge lights up in the eyes' colour, and the eyes lean in. */
+	.head::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		box-shadow: inset 0 0 0 2px var(--drop-tint, #5ef6f0);
+		opacity: 0;
+		transition: opacity 160ms ease;
+		pointer-events: none;
+	}
+	.dragging::after {
+		opacity: 0.75;
+	}
+	.dragging .eyes :global(.glancer) {
+		scale: 1.08;
+		transition: scale 180ms cubic-bezier(0.3, 1.6, 0.5, 1);
 	}
 	/* Status under the eyes, centred between them and the pill's lower edge: a dot in the accent
 	   when an update is waiting (SPEC §1), one in the resting tint while something is scheduled

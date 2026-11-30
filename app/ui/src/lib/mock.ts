@@ -609,6 +609,10 @@ export function createMockShell(): ShellImpl {
 					return undefined as T;
 				case "draft_state":
 					return undefined as T;
+				case "gaze_follow":
+					// The browser only sees the pointer over the page: follow that.
+					window.onpointermove = args?.on ? (e: PointerEvent) => emit("ui", { kind: "gaze", x: e.clientX, y: e.clientY }) : null;
+					return undefined as T;
 				case "now_line":
 					return { app: "Code.exe", windowTitle: "main.rs - winku" } as T;
 				case "window_layout":

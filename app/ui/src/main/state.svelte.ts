@@ -7,11 +7,13 @@ import type {
 	ThinkingLevel,
 	TranscriptItem,
 } from "../../../../engine/src/protocol.ts";
+import { pathsText, toAttachment } from "../lib/dropimage.ts";
 import { EyeController } from "../lib/eyes/controller.svelte.ts";
 import { lidFor, saysThanks, TINTS } from "../lib/eyes/look.ts";
 import type { Settings } from "../lib/settings.ts";
 import {
 	type DownloadProgress,
+	type DroppedImage,
 	type EngineMessage,
 	newId,
 	onDownloadProgress,
@@ -122,6 +124,10 @@ export class MainState {
 	transcriptLoading = $state(false);
 	selectionChip: string | null = $state(null);
 	imageChip: ImageAttachment | null = $state(null);
+	/** Text for the message box to take in (paths of dropped files); Head.svelte adds it and clears this. */
+	insert: string | null = $state(null);
+	/** Where the pointer is, logical px from the window's top-left, while the eyes follow it. */
+	pointer: { x: number; y: number } | null = $state(null);
 	toast: Toast | null = $state(null);
 	/** The hotkey prefix is held alone: show what each key does. */
 	hotkeyHints = $state(false);
@@ -230,6 +236,21 @@ export class MainState {
 		this.eyes.touch();
 		if (this.mode === "pill") await this.#setMode("bar");
 		this.focusTick += 1;
+	}
+
+	/** Files landed on Winku: the first picture is attached, every other path goes in the message. */
+	async #onDrop(image: DroppedImage | null, paths: string[]) {
+		const rest = [...paths];
+		if (image) {
+			try {
+				this.imageChip = await toAttachment(image);
+			} catch {
+				rest.unshift(image.path);
+			}
+		}
+		if (rest.length) this.insert = pathsText(rest);
+		this.eyes.dropped();
+		await this.summon();
 	}
 
 	async hide() {
@@ -529,6 +550,15 @@ export class MainState {
 			case "attach_screenshot":
 				this.imageChip = event.image;
 				void this.summon();
+				break;
+			case "drag":
+				this.eyes.setDragging(event.over);
+				break;
+			case "drop":
+				void this.#onDrop(event.image, event.paths);
+				break;
+			case "gaze":
+				this.pointer = { x: event.x, y: event.y };
 				break;
 			case "clear":
 				void this.clear();

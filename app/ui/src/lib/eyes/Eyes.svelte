@@ -23,9 +23,11 @@
 		/** Allow continuous loops (pulse, bounce). */
 		animate?: boolean;
 		reduceMotion?: boolean;
+		/** Where the eyes look, toward the pointer, in eye-size units (gaze.ts). On top of the look's own gaze. */
+		follow?: [number, number];
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0] }: Props = $props();
 
 	const uid = $props.id();
 	const look = $derived(lookFor(expression, tint));
@@ -229,6 +231,23 @@
 		);
 	}
 
+	/** Tickled: a quick wriggle side to side with a squash. */
+	export function giggle() {
+		if (reduceMotion || !glancer) return;
+		const w = eyeSize * 0.07;
+		glancer.animate(
+			[
+				{ translate: "0 0", scale: "1 1" },
+				{ translate: `${-w}px 0`, scale: "1.06 0.92", offset: 0.15 },
+				{ translate: `${w}px 0`, scale: "0.96 1.05", offset: 0.35 },
+				{ translate: `${-w * 0.6}px 0`, scale: "1.04 0.95", offset: 0.55 },
+				{ translate: `${w * 0.3}px 0`, scale: "1 1", offset: 0.75 },
+				{ translate: "0 0", scale: "1 1" },
+			],
+			{ duration: 520, easing: "ease-in-out" },
+		);
+	}
+
 	export function glance() {
 		const dx = (Math.random() < 0.5 ? -1 : 1) * eyeSize * 0.16;
 		const dy = eyeSize * (Math.random() * 0.1 - 0.05);
@@ -261,82 +280,84 @@
 		bind:this={pair}
 		style:transform="rotate({look.tilt}deg) translate({look.gaze[0] * eyeSize}px, {look.gaze[1] * eyeSize}px)"
 	>
-		<div class="glancer" bind:this={glancer}>
-			{#each [0, 1] as side}
-				<div
-					class="eye"
-					style:left="{side === 0 ? 0 : spacing}px"
-					style:width="{box}px"
-					style:height="{box}px"
-					style:transform="rotate({look.slant[side]}deg) scale({look.scales?.[side] ?? look.scale})"
-				>
-					<div class="blinker" bind:this={blinkers[side]}>
-						<svg
-							viewBox="0 0 108 108"
-							width={box}
-							height={box}
-							style:mask-image={lidMask}
-							style:-webkit-mask-image={lidMask}
-							aria-hidden="true"
-						>
-							<defs>
-								<linearGradient id="{uid}-fill-{side}" x1="0" y1="0" x2="0" y2="1">
-									<stop offset="0%" stop-color="#FFFFFF" />
-									<stop offset="22%" stop-color="#E8FFFC" />
-									<stop offset="55%" style:stop-color={look.colour} />
-									<stop offset="100%" style:stop-color={look.colour} />
-								</linearGradient>
-								<linearGradient id="{uid}-sheen-{side}" x1="0" y1="0" x2="0" y2="1">
-									<stop offset="0%" stop-color="#fff" stop-opacity="0.95" />
-									<stop offset="100%" stop-color="#fff" stop-opacity="0" />
-								</linearGradient>
-								<filter id="{uid}-bloom-{side}" x="-70%" y="-70%" width="240%" height="240%">
-									<feGaussianBlur stdDeviation="5.5" result="b" />
-									<feMerge>
-										<feMergeNode in="b" />
-										<feMergeNode in="b" />
-										<feMergeNode in="SourceGraphic" />
-									</feMerge>
-								</filter>
-							</defs>
+		<div class="follow" style:translate="{follow[0] * eyeSize}px {follow[1] * eyeSize}px">
+			<div class="glancer" bind:this={glancer}>
+				{#each [0, 1] as side}
+					<div
+						class="eye"
+						style:left="{side === 0 ? 0 : spacing}px"
+						style:width="{box}px"
+						style:height="{box}px"
+						style:transform="rotate({look.slant[side]}deg) scale({look.scales?.[side] ?? look.scale})"
+					>
+						<div class="blinker" bind:this={blinkers[side]}>
+							<svg
+								viewBox="0 0 108 108"
+								width={box}
+								height={box}
+								style:mask-image={lidMask}
+								style:-webkit-mask-image={lidMask}
+								aria-hidden="true"
+							>
+								<defs>
+									<linearGradient id="{uid}-fill-{side}" x1="0" y1="0" x2="0" y2="1">
+										<stop offset="0%" stop-color="#FFFFFF" />
+										<stop offset="22%" stop-color="#E8FFFC" />
+										<stop offset="55%" style:stop-color={look.colour} />
+										<stop offset="100%" style:stop-color={look.colour} />
+									</linearGradient>
+									<linearGradient id="{uid}-sheen-{side}" x1="0" y1="0" x2="0" y2="1">
+										<stop offset="0%" stop-color="#fff" stop-opacity="0.95" />
+										<stop offset="100%" stop-color="#fff" stop-opacity="0" />
+									</linearGradient>
+									<filter id="{uid}-bloom-{side}" x="-70%" y="-70%" width="240%" height="240%">
+										<feGaussianBlur stdDeviation="5.5" result="b" />
+										<feMerge>
+											<feMergeNode in="b" />
+											<feMergeNode in="b" />
+											<feMergeNode in="SourceGraphic" />
+										</feMerge>
+									</filter>
+								</defs>
 
-							{#if look.shape === "rect"}
-								<g class="shape" in:morph out:morph={{ out: true }}>
-									{#if look.ring}
-										<rect x="13" y={bodyY - 7} width="82" height={bodyH + 14} rx="25" fill="none" style:stroke={look.colour} stroke-width="2" opacity="0.35" />
-									{/if}
-									<rect x="20" y={bodyY} width="68" height={bodyH} rx="21" style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.9" />
-									<rect x="20" y={bodyY} width="68" height={bodyH} rx="21" fill="url(#{uid}-fill-{side})" />
-									<rect x="26" y={bodyY + 5} width="56" height={bodyH * 0.46} rx="14" fill="url(#{uid}-sheen-{side})" opacity="0.65" />
-									<ellipse cx={C - 12} cy={bodyY + 18} rx="14" ry="10" fill="#fff" opacity="0.82" />
-									<circle cx={C + 12} cy={bodyY + 24} r="3.2" fill="#fff" opacity="0.95" />
-									{#if look.tear && side === 1}
-										<path d="M 90 64 Q 96 76 88 82 Q 84 72 90 64 Z" fill="#7FD4FF" opacity="0.9" />
-									{/if}
-								</g>
-							{:else if look.shape === "arc"}
-								<g class="shape" in:morph out:morph={{ out: true }}>
-									<path d={filledArc(C, 68, 74, 46, 30)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.95" />
-									<path d={filledArc(C, 68, 74, 46, 30)} fill="url(#{uid}-fill-{side})" />
-									<path d={filledArc(C - 6, 58, 30, 14, 6)} fill="#fff" opacity="0.6" />
-								</g>
-							{:else if look.shape === "heart"}
-								<g class="shape" in:morph out:morph={{ out: true }}>
-									<path d={heartPath(C, 56, 62)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.9" />
-									<path d={heartPath(C, 56, 62)} fill="url(#{uid}-fill-{side})" />
-									<ellipse cx={C - 13} cy="44" rx="9" ry="6.5" fill="#fff" opacity="0.88" />
-									<circle cx={C + 12} cy="49" r="2.8" fill="#fff" opacity="0.95" />
-								</g>
-							{:else}
-								<g class="shape" in:morph out:morph={{ out: true }}>
-									<path d={filledArc(C, 64, 72, 16, 11)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.85" />
-									<path d={filledArc(C, 64, 72, 16, 11)} fill="url(#{uid}-fill-{side})" />
-								</g>
-							{/if}
-						</svg>
+								{#if look.shape === "rect"}
+									<g class="shape" in:morph out:morph={{ out: true }}>
+										{#if look.ring}
+											<rect x="13" y={bodyY - 7} width="82" height={bodyH + 14} rx="25" fill="none" style:stroke={look.colour} stroke-width="2" opacity="0.35" />
+										{/if}
+										<rect x="20" y={bodyY} width="68" height={bodyH} rx="21" style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.9" />
+										<rect x="20" y={bodyY} width="68" height={bodyH} rx="21" fill="url(#{uid}-fill-{side})" />
+										<rect x="26" y={bodyY + 5} width="56" height={bodyH * 0.46} rx="14" fill="url(#{uid}-sheen-{side})" opacity="0.65" />
+										<ellipse cx={C - 12} cy={bodyY + 18} rx="14" ry="10" fill="#fff" opacity="0.82" />
+										<circle cx={C + 12} cy={bodyY + 24} r="3.2" fill="#fff" opacity="0.95" />
+										{#if look.tear && side === 1}
+											<path d="M 90 64 Q 96 76 88 82 Q 84 72 90 64 Z" fill="#7FD4FF" opacity="0.9" />
+										{/if}
+									</g>
+								{:else if look.shape === "arc"}
+									<g class="shape" in:morph out:morph={{ out: true }}>
+										<path d={filledArc(C, 68, 74, 46, 30)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.95" />
+										<path d={filledArc(C, 68, 74, 46, 30)} fill="url(#{uid}-fill-{side})" />
+										<path d={filledArc(C - 6, 58, 30, 14, 6)} fill="#fff" opacity="0.6" />
+									</g>
+								{:else if look.shape === "heart"}
+									<g class="shape" in:morph out:morph={{ out: true }}>
+										<path d={heartPath(C, 56, 62)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.9" />
+										<path d={heartPath(C, 56, 62)} fill="url(#{uid}-fill-{side})" />
+										<ellipse cx={C - 13} cy="44" rx="9" ry="6.5" fill="#fff" opacity="0.88" />
+										<circle cx={C + 12} cy="49" r="2.8" fill="#fff" opacity="0.95" />
+									</g>
+								{:else}
+									<g class="shape" in:morph out:morph={{ out: true }}>
+										<path d={filledArc(C, 64, 72, 16, 11)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.85" />
+										<path d={filledArc(C, 64, 72, 16, 11)} fill="url(#{uid}-fill-{side})" />
+									</g>
+								{/if}
+							</svg>
+						</div>
 					</div>
-				</div>
-			{/each}
+				{/each}
+			</div>
 		</div>
 	</div>
 
@@ -352,10 +373,15 @@
 		flex: none;
 	}
 	.pair,
+	.follow,
 	.glancer {
 		position: absolute;
 		inset: 0;
 		transform-origin: 50% 55%;
+	}
+	/* Following the pointer: eased, so the pointer's jumps between reports don't show. */
+	.follow {
+		transition: translate 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
 	}
 	.pair {
 		transition: transform 260ms ease;
@@ -390,6 +416,7 @@
 		transition-duration: var(--slow);
 	}
 	.still .pair,
+	.still .follow,
 	.still .eye,
 	.still svg {
 		transition: none;

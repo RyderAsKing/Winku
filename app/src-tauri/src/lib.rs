@@ -3,8 +3,10 @@ mod capture;
 mod clipboard;
 mod clipboard_history;
 mod commands;
+mod drop;
 mod engine;
 mod fullscreen;
+mod gaze;
 mod hint;
 mod hotkeys;
 mod menu;
@@ -98,8 +100,10 @@ pub fn run() {
                 voice::mic_test_stop(window.app_handle());
             }
             if window.label() == window::MAIN {
-                if let WindowEvent::Moved(_) = event {
-                    window::on_moved(window.app_handle());
+                match event {
+                    WindowEvent::Moved(_) => window::on_moved(window.app_handle()),
+                    WindowEvent::DragDrop(drag) => drop::on_drag_drop(window.app_handle(), drag),
+                    _ => {}
                 }
             }
         })
@@ -143,6 +147,7 @@ pub fn run() {
             commands::tasks_list,
             commands::task_cancel,
             commands::draft_state,
+            commands::gaze_follow,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Winku")

@@ -16,6 +16,14 @@
 
 You can change every key in Settings. If `Ctrl+Alt` types characters on your keyboard layout (AltGr), Settings offers `Ctrl+Shift` instead. You can also set a leader key such as F13.
 
+## Drop files on Winku
+
+Drag a file onto the eyes or the bar. The eyes go wide and the edge lights up while you hold it there. Let go and the bar opens: a picture is attached, like a screenshot, and any other file goes into the message as its path, so you can ask about it. Winku reads files with its tools, which work in your home folder.
+
+## The eyes
+
+The eyes follow your pointer around the screen while they are awake and not busy. Rub the pointer quickly back and forth over them and they giggle; keep at it and they show hearts. Asleep, a tickle wakes them with a start. With "reduce motion" on in your system, they stay still.
+
 ## The transcript
 
 Winku keeps one conversation going until you clear it. The bubble under the bar shows the latest reply; scroll up over it, or press `Ctrl+J`, to see the whole thread.

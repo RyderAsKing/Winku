@@ -55,7 +55,22 @@ export type UiEvent =
 	/** The shell sent a scheduled task's run as a prompt with this id (#43). */
 	| { kind: "scheduled_started"; id: string; name: string; taskKind: TaskKind; speak?: "brief" | "enough" | "full" }
 	/** Settings window: show this section (open_window with a section, while already open). */
-	| { kind: "settings_section"; section: SettingsSection };
+	| { kind: "settings_section"; section: SettingsSection }
+	/** Files are being dragged over the main window (true), or left or landed (false). */
+	| { kind: "drag"; over: boolean }
+	/** Files landed on the main window: the first picture, read as it is on disk, and every other path. */
+	| { kind: "drop"; image: DroppedImage | null; paths: string[] }
+	/** While `gazeFollow(true)`: the pointer moved, logical px from the main window's top-left. */
+	| { kind: "gaze"; x: number; y: number };
+
+/** A picture dropped on Winku, before it is scaled for the model (dropimage.ts). */
+export interface DroppedImage {
+	path: string;
+	name: string;
+	mimeType: string;
+	/** base64 of the file, no data: prefix */
+	data: string;
+}
 
 /** Settings sections that can be opened directly. */
 export type SettingsSection = "schedules" | "model";
@@ -200,6 +215,8 @@ export const shell = {
 	taskCancel: (id: string) => invoke<void>("task_cancel", { id }),
 	/** The message box has text: due tasks wait until it is sent or cleared. */
 	draftState: (draft: boolean) => invoke<void>("draft_state", { draft }),
+	/** Report the pointer (`ui` `gaze`) while true, so the eyes can follow it across the screen. */
+	gazeFollow: (on: boolean) => invoke<void>("gaze_follow", { on }),
 	contextMenu: () => invoke<void>("context_menu"),
 	hotkeysStatus: () => invoke<HotkeysStatus>("hotkeys_status"),
 	hotkeysAltGr: () => invoke<AltGrReport>("hotkeys_altgr"),

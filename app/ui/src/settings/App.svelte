@@ -854,6 +854,14 @@
 		history.replaceState(null, "", `#${id}`);
 		content?.scrollTo(0, 0);
 	}
+
+	/** Auto-collapse delays on offer, in seconds (5 s–30 min), plus a value set in the file that isn't one of them. */
+	function collapseOptions(current: number): SelectOption<number>[] {
+		const seconds = [5, 10, 15, 30, 45, 60, 120, 180, 300, 600, 900, 1200, 1800];
+		if (!seconds.includes(current)) seconds.push(current);
+		const label = (s: number) => (s < 60 ? `${s} seconds` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : s === 60 ? "1 minute" : `${s / 60} minutes`);
+		return seconds.sort((a, b) => a - b).map((s) => ({ value: s, label: label(s) }));
+	}
 </script>
 
 <svelte:window onhashchange={() => (page = fromHash())} />
@@ -1607,6 +1615,24 @@
 						<div class="label"><span class="title">Pill position</span><span class="desc">Move the pill back to where it starts on a fresh install.</span></div>
 						<button type="button" class="btn" onclick={resetPillPosition}>Reset pill position</button>
 					</div>
+				</div>
+				<h3>Auto-collapse</h3>
+				<div class="group">
+					<div class="row">
+						<div class="label"><span class="title">Auto-collapse</span><span class="desc">Fold the open bar back to the pill when you leave it alone. Never mid-reply or with unsent text.</span></div>
+						<Switch label="Auto-collapse" checked={settings.eyes.autoCollapse} onchange={(v) => save({ eyes: { ...settings!.eyes, autoCollapse: v } })} />
+					</div>
+					{#if settings.eyes.autoCollapse}
+						<div class="row">
+							<div class="label"><span class="title">Collapse after</span><span class="desc">How long the bar waits with nothing happening.</span></div>
+							<Select
+								label="Collapse after"
+								options={collapseOptions(settings.eyes.collapseSeconds)}
+								value={settings.eyes.collapseSeconds}
+								onchange={(collapseSeconds) => save({ eyes: { ...settings!.eyes, collapseSeconds } })}
+							/>
+						</div>
+					{/if}
 				</div>
 			{:else if page === "schedules"}
 				{#if tasks.length === 0}

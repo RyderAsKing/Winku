@@ -498,6 +498,7 @@ pub fn hotkeys_changed(old: &Settings, new: &Settings) -> bool {
 const QUICK_THINKING: &str = "off";
 
 /// Scopes `reset` accepts: the Settings pages, and `all`.
+#[cfg(test)]
 pub const RESET_SCOPES: [&str; 10] = [
     "model",
     "conversation",

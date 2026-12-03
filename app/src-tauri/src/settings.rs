@@ -122,9 +122,21 @@ pub struct Eyes {
     /// Fold the open bar back to the pill after `collapse_seconds` with nothing happening.
     pub auto_collapse: bool,
     /// 5-1800; anything else reads as the default, 30.
+    #[serde(deserialize_with = "lenient_collapse_seconds")]
     pub collapse_seconds: u16,
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+/// `collapseSeconds` as written by hand: a value that is negative, fractional, too big for a
+/// `u16` or not a number reads as the default, instead of failing the whole file (which `load`
+/// would then set aside as `.bad`).
+fn lenient_collapse_seconds<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    Ok(Value::deserialize(d)?
+        .as_u64()
+        .and_then(|s| u16::try_from(s).ok())
+        .filter(|s| COLLAPSE_SECONDS.contains(s))
+        .unwrap_or(DEFAULT_COLLAPSE_SECONDS))
 }
 
 impl Eyes {
@@ -732,6 +744,21 @@ mod tests {
                 serde_json::from_value(json!({ "eyes": { "collapseSeconds": seconds } })).unwrap();
             settings.normalize();
             assert_eq!(settings.eyes.collapse_seconds, want, "{seconds}");
+        }
+        // Hand edits the type can't hold read as the default too, and keep the rest of the file.
+        for seconds in [
+            json!(70000),
+            json!(-1),
+            json!(30.5),
+            json!("60"),
+            Value::Null,
+        ] {
+            let settings: Settings = serde_json::from_value(
+                json!({ "eyes": { "size": "large", "collapseSeconds": seconds } }),
+            )
+            .unwrap();
+            assert_eq!(settings.eyes.collapse_seconds, 30, "{seconds}");
+            assert_eq!(settings.eyes.size, "large");
         }
         let old: Settings = serde_json::from_value(json!({ "eyes": { "size": "small" } })).unwrap();
         assert!(old.eyes.auto_collapse);

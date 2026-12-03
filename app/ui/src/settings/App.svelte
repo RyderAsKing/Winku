@@ -838,7 +838,6 @@
 		content?.scrollTo(0, 0);
 	}
 
-	/** Auto-collapse minutes on offer (1–30), plus a value set in the file that isn't one of them. */
 	/** Auto-collapse delays on offer, in seconds (5 s–30 min), plus a value set in the file that isn't one of them. */
 	function collapseOptions(current: number): SelectOption<number>[] {
 		const seconds = [5, 10, 15, 30, 45, 60, 120, 180, 300, 600, 900, 1200, 1800];

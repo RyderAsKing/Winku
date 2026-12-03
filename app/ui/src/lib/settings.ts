@@ -34,7 +34,15 @@ export interface Settings {
 	actions: ActionSpec[];
 	hotkeys: Hotkeys;
 	leaderKey: string | null;
-	eyes: { hidden: boolean; size: EyeSize; positions: Record<string, { x: number; y: number }> };
+	eyes: {
+		hidden: boolean;
+		size: EyeSize;
+		positions: Record<string, { x: number; y: number }>;
+		/** Fold the open bar to the pill after `collapseSeconds` with nothing happening (SPEC §3). */
+		autoCollapse: boolean;
+		/** 5–1800. */
+		collapseSeconds: number;
+	};
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";
 		tts: "os" | "supertonic";

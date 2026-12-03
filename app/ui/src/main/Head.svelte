@@ -250,6 +250,8 @@
 			reduceMotion={app.eyes.reduceMotion}
 			{follow}
 			gaze={app.eyes.gaze}
+			motion={app.eyes.motion}
+			microScale={app.eyes.microScale}
 		/>
 		{#if (app.updateReady || waiting > 0) && !open}
 			<span class="badges">

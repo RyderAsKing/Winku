@@ -36,7 +36,7 @@ fn now_ms() -> u64 {
 /// Whether the caret glance is live for these settings (Lively, shown, switched on, Windows).
 pub fn caret_for(settings: &Settings) -> bool {
     let eyes = &settings.eyes;
-    eyes.lively() && eyes.look_at_typing && cfg!(windows)
+    eyes.lively() && eyes.motion.caret.on && cfg!(windows)
 }
 
 /// Applies the settings; called at start and whenever they change.
@@ -168,9 +168,9 @@ mod tests {
     fn caret_glance_follows_the_settings() {
         let mut s = Settings::default();
         assert_eq!(caret_for(&s), cfg!(windows));
-        s.eyes.look_at_typing = false;
+        s.eyes.motion.caret.on = false;
         assert!(!caret_for(&s));
-        s.eyes.look_at_typing = true;
+        s.eyes.motion.caret.on = true;
         s.eyes.effects = "saver".into();
         assert!(!caret_for(&s));
         s.eyes.effects = "lively".into();

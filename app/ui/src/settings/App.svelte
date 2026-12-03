@@ -35,11 +35,13 @@
 	import HotkeyField from "../lib/HotkeyField.svelte";
 	import Select, { type SelectOption } from "../lib/Select.svelte";
 	import MemoryMap, { type Picked } from "./MemoryMap.svelte";
+	import MotionPreview from "../lib/eyes/MotionPreview.svelte";
+	import Slider from "../lib/Slider.svelte";
 	import Switch from "../lib/Switch.svelte";
 	import { duplicates } from "../lib/hotkey.ts";
 	import "../lib/theme.css";
 	import { defaultSettings } from "../lib/defaults.ts";
-	import type { Settings } from "../lib/settings.ts";
+	import { defaultMotion, type MotionName, type Settings, type Tune } from "../lib/settings.ts";
 	import {
 		type AltGrReport,
 		type AudioDevices,
@@ -415,6 +417,23 @@
 		clearTimeout(saveTimer);
 		const next = settings;
 		saveTimer = setTimeout(() => void shell.settingsSet(next), debounce);
+	}
+
+	// Settings > Eyes > Motion: one row per built motion, with the sliders it uses (SPEC §4).
+	type TuneField = "intensity" | "speed" | "frequency";
+	const RANGES: Record<TuneField, [number, number]> = { intensity: [0, 2], speed: [0.5, 2], frequency: [0.25, 3] };
+	const MOTION_ROWS: { key: MotionName; title: string; desc: string; controls: { field: TuneField; label: string }[] }[] = [
+		{ key: "blink", title: "Blink", desc: "A quick blink now and then.", controls: [{ field: "frequency", label: "How often" }, { field: "speed", label: "Speed" }] },
+		{ key: "glance", title: "Glance", desc: "The eyes dart to one side and back.", controls: [{ field: "frequency", label: "How often" }, { field: "intensity", label: "Distance" }] },
+		{ key: "micro", title: "Micro-faces", desc: "About once a minute a small face: a curious tilt, a squint or a double blink.", controls: [{ field: "frequency", label: "How often" }, { field: "intensity", label: "Size" }] },
+		{ key: "pointer", title: "Follow the pointer", desc: "The eyes look toward your mouse.", controls: [{ field: "intensity", label: "Range" }, { field: "speed", label: "Ease" }] },
+		{ key: "caret", title: "Glance at the caret", desc: "Windows only. A quick look at the text box in the app you type in.", controls: [{ field: "speed", label: "Hold" }] },
+	];
+
+	function setMotion(key: MotionName, patch: Partial<Tune>) {
+		if (!settings) return;
+		const motion = { ...settings.eyes.motion, [key]: { ...settings.eyes.motion[key], ...patch } };
+		save({ eyes: { ...settings.eyes, motion } }, 150);
 	}
 
 	const hotkeyRows = $derived(
@@ -1594,19 +1613,33 @@
 							onchange={(effects) => save({ eyes: { ...settings!.eyes, effects } })}
 						/>
 					</div>
-					{#if settings.eyes.effects === "lively"}
-						<div class="row">
-							<div class="label"><span class="title">Follow the pointer</span><span class="desc">The eyes look toward your mouse.</span></div>
-							<Switch label="Follow the pointer" checked={settings.eyes.followPointer} onchange={(v) => save({ eyes: { ...settings!.eyes, followPointer: v } })} />
-						</div>
-						<div class="row">
-							<div class="label"><span class="title">Look at the text box when typing</span><span class="desc">Windows only. A quick glance at the caret in the app you type in.</span></div>
-							<Switch label="Look at the text box when typing" checked={settings.eyes.lookAtTyping} onchange={(v) => save({ eyes: { ...settings!.eyes, lookAtTyping: v } })} />
-						</div>
-					{/if}
 					<div class="row">
 						<div class="label"><span class="title">Hide the eyes</span><span class="desc">A tray icon appears while they're hidden.</span></div>
 						<Switch label="Hide the eyes" checked={settings.eyes.hidden} onchange={(v) => save({ eyes: { ...settings!.eyes, hidden: v } })} />
+					</div>
+				</div>
+				<h3>Motion</h3>
+				<div class="group">
+					<MotionPreview motion={settings.eyes.motion} />
+					{#each MOTION_ROWS as row (row.key)}
+						{@const tune = settings.eyes.motion[row.key]}
+						<div class="motion">
+							<div class="row">
+								<div class="label"><span class="title">{row.title}</span><span class="desc">{row.desc}</span></div>
+								<Switch label={row.title} checked={tune.on} onchange={(on) => setMotion(row.key, { on })} />
+							</div>
+							{#if tune.on}
+								<div class="tunes">
+									{#each row.controls as c (c.field)}
+										<Slider label={c.label} value={tune[c.field]} min={RANGES[c.field][0]} max={RANGES[c.field][1]} onchange={(v) => setMotion(row.key, { [c.field]: v })} />
+									{/each}
+								</div>
+							{/if}
+						</div>
+					{/each}
+					<div class="row">
+						<div class="label"><span class="desc">Battery saver keeps the pill still while the bar is hidden, whatever is switched on here.</span></div>
+						<button type="button" class="btn" onclick={() => save({ eyes: { ...settings!.eyes, motion: defaultMotion() } })}>Reset motion</button>
 					</div>
 				</div>
 			{:else if page === "schedules"}
@@ -1840,6 +1873,18 @@
 	}
 	.row + .row {
 		border-top: 1px solid var(--line);
+	}
+	.tunes {
+		display: grid;
+		gap: 6px;
+		padding: 0 16px 12px;
+	}
+	.motion + .motion,
+	.motion + .row {
+		border-top: 1px solid var(--line);
+	}
+	.motion > .row + .tunes {
+		margin-top: -4px;
 	}
 	.row.stack {
 		flex-direction: column;

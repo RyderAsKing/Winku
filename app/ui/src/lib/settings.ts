@@ -18,6 +18,25 @@ export interface Hotkeys {
 export type EyeSize = "small" | "medium" | "large";
 export type EyeEffects = "lively" | "saver";
 
+/** One eye motion: a switch and multipliers on the built-in behaviour (1 = unchanged). */
+export interface Tune {
+	on: boolean;
+	/** 0–2: how far or how much. */
+	intensity: number;
+	/** 0.5–2: higher is faster. */
+	speed: number;
+	/** 0.25–3: higher is more often. */
+	frequency: number;
+}
+
+export const MOTIONS = ["blink", "glance", "micro", "pointer", "caret", "hover", "saccade", "highlight", "confusion"] as const;
+export type MotionName = (typeof MOTIONS)[number];
+export type Motion = Record<MotionName, Tune>;
+
+export const defaultTune = (): Tune => ({ on: true, intensity: 1, speed: 1, frequency: 1 });
+export const defaultMotion = (): Motion =>
+	Object.fromEntries(MOTIONS.map((m) => [m, defaultTune()])) as Motion;
+
 export interface Settings {
 	version: 1;
 	provider: ProviderConfig | null;
@@ -41,10 +60,8 @@ export interface Settings {
 		positions: Record<string, { x: number; y: number }>;
 		/** Lively: idle blinks while the bar is hidden, pointer and caret gaze. Saver: still when hidden. */
 		effects: EyeEffects;
-		/** Lively only: the gaze eases toward the pointer. */
-		followPointer: boolean;
-		/** Lively only, Windows: glance at the caret while typing in another app. */
-		lookAtTyping: boolean;
+		/** One switch and tuning multipliers per eye motion (SPEC §4). */
+		motion: Motion;
 	};
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";

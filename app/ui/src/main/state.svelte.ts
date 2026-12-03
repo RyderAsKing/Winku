@@ -528,8 +528,8 @@ export class MainState {
 	// ── incoming ──
 
 	#applyEyeEffects(settings: Settings) {
-		const { effects, followPointer, lookAtTyping, hidden } = settings.eyes;
-		this.eyes.configure({ effects, followPointer, lookAtTyping, hidden });
+		const { effects, motion, hidden } = settings.eyes;
+		this.eyes.configure({ effects, motion, hidden });
 	}
 
 	#onSettings(settings: Settings) {

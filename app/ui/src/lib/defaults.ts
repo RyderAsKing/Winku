@@ -1,6 +1,6 @@
 // Default settings for the browser mock and "Reset to default" in Settings. The shell
 // (settings.rs) owns the real defaults; a Rust test checks the default actions match.
-import type { Settings } from "./settings.ts";
+import { defaultMotion, type Settings } from "./settings.ts";
 
 export function defaultSettings(): Settings {
 	return {
@@ -62,7 +62,7 @@ export function defaultSettings(): Settings {
 			bring: "Ctrl+Alt+B",
 		},
 		leaderKey: null,
-		eyes: { hidden: false, size: "small", positions: {}, effects: "lively", followPointer: true, lookAtTyping: true },
+		eyes: { hidden: false, size: "small", positions: {}, effects: "lively", motion: defaultMotion() },
 		voice: { stt: "moonshine-base", tts: "supertonic", ttsVoice: 5, ttsSteps: 8, ttsSpeed: 1.05, osVoice: null, inputDevice: null, outputDevice: null, reply: "mirror", say: "enough", listeningPaused: false },
 		memory: { recall: true, tidy: true },
 		updates: "auto",

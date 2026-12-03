@@ -118,15 +118,98 @@ pub struct Eyes {
     /// `"lively"` (default) or `"saver"` (Battery saver: still while the bar is hidden); anything
     /// else reads as lively.
     pub effects: String,
-    /// Lively only: the gaze eases toward the pointer.
-    pub follow_pointer: bool,
-    /// Lively only, Windows: glance at the caret while the user types in another app.
-    pub look_at_typing: bool,
+    /// One switch and three tuning multipliers per eye motion (SPEC §4, Settings > Eyes > Motion).
+    pub motion: Motion,
     #[serde(flatten)]
     pub extra: Extra,
 }
 
+/// One eye motion: a switch and multipliers on today's behaviour (1 = unchanged). Which of the
+/// three a motion uses is up to the UI; the others are stored and ignored.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Tune {
+    pub on: bool,
+    /// 0-2: how far or how much.
+    pub intensity: f64,
+    /// 0.5-2: higher is faster.
+    pub speed: f64,
+    /// 0.25-3: higher is more often.
+    pub frequency: f64,
+}
+
+impl Default for Tune {
+    fn default() -> Self {
+        Self {
+            on: true,
+            intensity: 1.0,
+            speed: 1.0,
+            frequency: 1.0,
+        }
+    }
+}
+
+impl Tune {
+    fn normalize(&mut self) {
+        fn fix(v: f64, lo: f64, hi: f64) -> f64 {
+            if v.is_finite() {
+                v.clamp(lo, hi)
+            } else {
+                1.0
+            }
+        }
+        self.intensity = fix(self.intensity, 0.0, 2.0);
+        self.speed = fix(self.speed, 0.5, 2.0);
+        self.frequency = fix(self.frequency, 0.25, 3.0);
+    }
+}
+
+/// Every eye motion, by name.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Motion {
+    pub blink: Tune,
+    pub glance: Tune,
+    pub micro: Tune,
+    pub pointer: Tune,
+    pub caret: Tune,
+    pub hover: Tune,
+    pub saccade: Tune,
+    pub highlight: Tune,
+    pub confusion: Tune,
+}
+
+impl Motion {
+    fn tunes_mut(&mut self) -> [&mut Tune; 9] {
+        [
+            &mut self.blink,
+            &mut self.glance,
+            &mut self.micro,
+            &mut self.pointer,
+            &mut self.caret,
+            &mut self.hover,
+            &mut self.saccade,
+            &mut self.highlight,
+            &mut self.confusion,
+        ]
+    }
+}
+
 impl Eyes {
+    /// Clamps the motion numbers and moves the old `followPointer` / `lookAtTyping` switches
+    /// (files from before Settings > Eyes > Motion) into `motion`; the old keys are dropped.
+    pub fn normalize(&mut self) {
+        for t in self.motion.tunes_mut() {
+            t.normalize();
+        }
+        if self.extra.remove("followPointer") == Some(Value::Bool(false)) {
+            self.motion.pointer.on = false;
+        }
+        if self.extra.remove("lookAtTyping") == Some(Value::Bool(false)) {
+            self.motion.caret.on = false;
+        }
+    }
+
     /// Pointer and caret effects are live: Lively and the eyes shown.
     pub fn lively(&self) -> bool {
         self.effects != "saver" && !self.hidden
@@ -140,8 +223,7 @@ impl Default for Eyes {
             size: "small".into(),
             positions: BTreeMap::new(),
             effects: "lively".into(),
-            follow_pointer: true,
-            look_at_typing: true,
+            motion: Motion::default(),
             extra: Extra::new(),
         }
     }
@@ -393,6 +475,7 @@ impl Settings {
     /// action hotkeys, and voice choices the app knows.
     pub fn normalize(&mut self) {
         self.voice.normalize();
+        self.eyes.normalize();
         let defaults = default_actions();
         self.actions.truncate(5);
         let have = self.actions.len();
@@ -644,11 +727,28 @@ mod tests {
         assert_eq!(value["hotkeys"]["summon"], "Ctrl+Alt+Space");
         assert_eq!(value["hotkeys"]["cycleThinking"], "Ctrl+Alt+T");
         assert_eq!(value["hotkeys"]["actions"][4], "Ctrl+Alt+5");
+        let tune = json!({ "on": true, "intensity": 1.0, "speed": 1.0, "frequency": 1.0 });
+        let motion: Vec<(&str, Value)> = [
+            "blink",
+            "glance",
+            "micro",
+            "pointer",
+            "caret",
+            "hover",
+            "saccade",
+            "highlight",
+            "confusion",
+        ]
+        .iter()
+        .map(|k| (*k, tune.clone()))
+        .collect();
         assert_eq!(
             value["eyes"],
             json!({
                 "hidden": false, "size": "small", "positions": {},
-                "effects": "lively", "followPointer": true, "lookAtTyping": true
+                "effects": "lively", "motion": Value::Object(
+                    motion.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
+                )
             })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);
@@ -719,12 +819,71 @@ mod tests {
     }
 
     #[test]
+    fn motion_numbers_are_clamped_and_garbage_reads_as_one() {
+        let mut settings: Settings = serde_json::from_value(json!({
+            "eyes": { "motion": {
+                "blink": { "intensity": 9, "speed": 0.01, "frequency": 50 },
+                "glance": { "intensity": -3, "speed": 1.5, "frequency": 0.1 },
+                "pointer": { "on": false, "speed": 1.25 }
+            } }
+        }))
+        .unwrap();
+        settings.normalize();
+        let m = &settings.eyes.motion;
+        assert_eq!(
+            (m.blink.intensity, m.blink.speed, m.blink.frequency),
+            (2.0, 0.5, 3.0)
+        );
+        assert_eq!(
+            (m.glance.intensity, m.glance.speed, m.glance.frequency),
+            (0.0, 1.5, 0.25)
+        );
+        assert!(!m.pointer.on);
+        assert_eq!(m.pointer.speed, 1.25);
+        assert_eq!(
+            m.pointer.intensity, 1.0,
+            "missing numbers read as the default"
+        );
+        assert_eq!(
+            m.micro,
+            Tune::default(),
+            "missing motions read as the default"
+        );
+        let mut t = Tune {
+            intensity: f64::NAN,
+            speed: f64::INFINITY,
+            ..Tune::default()
+        };
+        t.normalize();
+        assert_eq!((t.intensity, t.speed), (1.0, 1.0));
+    }
+
+    #[test]
+    fn old_pointer_and_typing_switches_move_into_motion() {
+        let mut off: Settings =
+            serde_json::from_str(r#"{"eyes": {"followPointer": false, "lookAtTyping": false}}"#)
+                .unwrap();
+        off.normalize();
+        assert!(!off.eyes.motion.pointer.on);
+        assert!(!off.eyes.motion.caret.on);
+        assert!(off.eyes.motion.blink.on);
+        let back = serde_json::to_value(&off).unwrap();
+        assert!(back["eyes"].get("followPointer").is_none());
+        assert!(back["eyes"].get("lookAtTyping").is_none());
+        let mut on: Settings =
+            serde_json::from_str(r#"{"eyes": {"followPointer": true, "lookAtTyping": true}}"#)
+                .unwrap();
+        on.normalize();
+        assert_eq!(on.eyes.motion, Motion::default());
+    }
+
+    #[test]
     fn old_eyes_settings_get_lively_defaults() {
         let input = json!({ "eyes": { "hidden": false, "size": "medium", "positions": {} } });
         let settings: Settings = serde_json::from_value(input).unwrap();
         assert_eq!(settings.eyes.effects, "lively");
-        assert!(settings.eyes.follow_pointer);
-        assert!(settings.eyes.look_at_typing);
+        assert!(settings.eyes.motion.pointer.on);
+        assert!(settings.eyes.motion.caret.on);
         assert!(settings.eyes.lively());
         let saver: Settings =
             serde_json::from_value(json!({ "eyes": { "effects": "saver" } })).unwrap();

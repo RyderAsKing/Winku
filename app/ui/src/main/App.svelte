@@ -76,9 +76,10 @@
 	let lastCorner = "";
 	$effect(() => {
 		const now = corner;
-		if (lastCorner && now !== lastCorner && untrack(() => barOpen)) {
+		if (lastCorner && now !== lastCorner && ms(1) && untrack(() => barOpen)) {
 			regrow = true;
-			// Two frames: one drawn at the pill's width, then the width transition takes over.
+			// Two frames: one drawn at the pill's width with transitions off (Head), then the open
+			// transition grows it.
 			requestAnimationFrame(() => requestAnimationFrame(() => (regrow = false)));
 		}
 		lastCorner = now;
@@ -169,7 +170,7 @@
 		style:--bubble-max="{bubbleMax}px"
 		style:--bar-w="{d.barW}px"
 	>
-		<Head {app} open={barOpen} height={headH} width={regrow ? d.pillW : barW} />
+		<Head {app} open={barOpen} height={headH} width={regrow ? d.pillW : barW} {regrow} />
 
 		{#if inStrip}
 			<div class="strip" bind:offsetWidth={stripW}><Meta {app} look="pills" /></div>
@@ -185,7 +186,7 @@
 				onclick={onBubbleClick}
 				onpointerenter={() => app.holdBubble(true)}
 				onpointerleave={() => app.holdBubble(false)}
-				in:pop={{ y: above ? 10 : -10, duration: 280, delay: open ? 40 : 0 }}
+				in:pop|global={{ y: above ? 10 : -10, duration: 280, delay: open ? 40 : 0 }}
 				out:fly={{ y: above ? 4 : -4, duration: regrow ? 0 : ms(140), easing: cubicIn }}
 			>
 				{#if showChips}

@@ -1638,6 +1638,15 @@
 						</div>
 					{/each}
 					<div class="row">
+						<div class="label"><span class="title">Frame rate</span><span class="desc">How often the dot effects are redrawn. Lower saves battery.</span></div>
+						<Select
+							label="Frame rate"
+							options={([15, 24, 30] as const).map((value) => ({ value, label: `${value} fps` })) satisfies SelectOption<Settings["eyes"]["fps"]>[]}
+							value={settings.eyes.fps}
+							onchange={(fps) => save({ eyes: { ...settings!.eyes, fps } })}
+						/>
+					</div>
+					<div class="row">
 						<div class="label"><span class="desc">Battery saver keeps the pill still while the bar is hidden, whatever is switched on here.</span></div>
 						<button type="button" class="btn" onclick={() => save({ eyes: { ...settings!.eyes, motion: defaultMotion() } })}>Reset motion</button>
 					</div>

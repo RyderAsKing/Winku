@@ -8,6 +8,7 @@ import type {
 	TranscriptItem,
 } from "../../../../engine/src/protocol.ts";
 import { pathsText, toAttachment } from "../lib/dropimage.ts";
+import { setFps } from "../lib/eyes/clock.ts";
 import { EyeController } from "../lib/eyes/controller.svelte.ts";
 import { lidFor, saysThanks, TINTS } from "../lib/eyes/look.ts";
 import type { Settings } from "../lib/settings.ts";
@@ -528,7 +529,8 @@ export class MainState {
 	// ── incoming ──
 
 	#applyEyeEffects(settings: Settings) {
-		const { effects, motion, hidden } = settings.eyes;
+		const { effects, motion, hidden, fps } = settings.eyes;
+		setFps(fps);
 		this.eyes.configure({ effects, motion, hidden });
 	}
 

@@ -10,6 +10,8 @@
 //   ?many=1        forty extra archived conversations
 //   ?empty=1       no History entries
 //   ?tasks=1       three scheduled tasks, and a scheduled run and a notice in the transcript
+//   ?slow=1        a reply that streams for ~15 s (the CPU measurement, `bun run fps-cpu`)
+//   ?fps=15        the dot field's frame-rate cap (15, 24 or 30)
 import type { Command, ExtensionInfo, HistoryEntry, MemoryOverview, MemoryPreview, ModelInfo, ProviderInfo, TaskInfo, ThinkingLevel, TranscriptItem } from "../../../../engine/src/protocol.ts";
 import { defaultSettings } from "./defaults.ts";
 import type { Settings } from "./settings.ts";
@@ -125,6 +127,8 @@ export function createMockShell(): ShellImpl {
 	if (size === "medium" || size === "large") settings = { ...settings, eyes: { ...settings.eyes, size } };
 	// ?effects=saver shows Battery saver (the motion check uses it).
 	if (params.get("effects") === "saver") settings = { ...settings, eyes: { ...settings.eyes, effects: "saver" } };
+	const fps = Number(params.get("fps"));
+	if (fps === 15 || fps === 24 || fps === 30) settings = { ...settings, eyes: { ...settings.eyes, fps } };
 	// ?left puts the pill on the left half of the screen, ?low in the lower part.
 	const layout = { alignRight: !params.has("left"), above: params.has("low"), room: !params.has("noroom") };
 	let hasKey = !params.has("connect");
@@ -183,7 +187,7 @@ export function createMockShell(): ShellImpl {
 		}
 		for (const word of words) {
 			timers.push(setTimeout(() => emit("engine", { type: "text_delta", id, delta: word }), t));
-			t += 45;
+			t += params.has("slow") ? 450 : 45;
 		}
 		timers.push(
 			setTimeout(() => {

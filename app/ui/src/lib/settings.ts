@@ -62,6 +62,8 @@ export interface Settings {
 		effects: EyeEffects;
 		/** One switch and tuning multipliers per eye motion (SPEC §4). */
 		motion: Motion;
+		/** Frame-rate cap of the dot field: 15, 24 or 30. */
+		fps: 15 | 24 | 30;
 	};
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";

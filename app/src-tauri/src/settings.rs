@@ -107,6 +107,10 @@ pub struct Point {
     pub y: f64,
 }
 
+/// Frame-rate cap choices for the dot field, and the default.
+pub const FPS_CHOICES: [u8; 3] = [15, 24, 30];
+pub const DEFAULT_FPS: u8 = 30;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Eyes {
@@ -120,6 +124,8 @@ pub struct Eyes {
     pub effects: String,
     /// One switch and three tuning multipliers per eye motion (SPEC §4, Settings > Eyes > Motion).
     pub motion: Motion,
+    /// Frame-rate cap of the dot field: 15, 24 or 30; anything else reads as 30.
+    pub fps: u8,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -199,6 +205,9 @@ impl Eyes {
     /// Clamps the motion numbers and moves the old `followPointer` / `lookAtTyping` switches
     /// (files from before Settings > Eyes > Motion) into `motion`; the old keys are dropped.
     pub fn normalize(&mut self) {
+        if !FPS_CHOICES.contains(&self.fps) {
+            self.fps = DEFAULT_FPS;
+        }
         for t in self.motion.tunes_mut() {
             t.normalize();
         }
@@ -224,6 +233,7 @@ impl Default for Eyes {
             positions: BTreeMap::new(),
             effects: "lively".into(),
             motion: Motion::default(),
+            fps: DEFAULT_FPS,
             extra: Extra::new(),
         }
     }
@@ -748,7 +758,8 @@ mod tests {
                 "hidden": false, "size": "small", "positions": {},
                 "effects": "lively", "motion": Value::Object(
                     motion.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
-                )
+                ),
+                "fps": 30
             })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);
@@ -856,6 +867,17 @@ mod tests {
         };
         t.normalize();
         assert_eq!((t.intensity, t.speed), (1.0, 1.0));
+    }
+
+    #[test]
+    fn fps_is_15_24_or_30() {
+        for (given, want) in [(15, 15), (24, 24), (30, 30), (60, 30), (0, 30), (16, 30)] {
+            let mut s: Settings =
+                serde_json::from_value(json!({ "eyes": { "fps": given } })).unwrap();
+            s.normalize();
+            assert_eq!(s.eyes.fps, want);
+        }
+        assert_eq!(Settings::default().eyes.fps, 30);
     }
 
     #[test]

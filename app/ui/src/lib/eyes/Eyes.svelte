@@ -9,7 +9,6 @@
 	import { Tween } from "svelte/motion";
 	import type { Motion } from "../settings.ts";
 	import { glanceFrames, holdIfSmall, saccadeFrames } from "./gaze.ts";
-	import { SPIN_AT } from "./pressure.ts";
 	import { lookFor, type EyeState } from "./look.ts";
 
 	interface Props {
@@ -38,7 +37,7 @@
 		hoverStill?: boolean;
 		/** The pointer follow jumped (saccades on), in eye-size units: the controller may blink. */
 		onsaccade?: (from: [number, number], to: [number, number]) => void;
-		/** Confusion pressure, 0…1: the wobble and the spin of the strained look follow it. */
+		/** Confusion pressure, 0…1 (the shake stages come in as `expression`). */
 		pressure?: number;
 	}
 
@@ -99,25 +98,27 @@
 	const shine = $derived(`translate(${(-(shown[0] + aim[0]) * 68 * 0.35 * highlightK).toFixed(2)}px, ${(-(shown[1] + aim[1]) * 68 * 0.35 * highlightK).toFixed(2)}px)`);
 	// A micro-emotion face scales its tilt and gaze; moods and states keep theirs.
 	const faceK = $derived((expression === "curious" || expression === "squint") && microScale !== 1 ? microScale : 1);
-	// Under pressure: above 0.15 a slight wobble, above 0.4 a stronger one and the gaze spinning in
-	// small circles. Two animations that exist only while the level holds and are cancelled after.
-	const strain = $derived(expression === "strained" ? (pressure >= SPIN_AT ? 2 : 1) : 0);
+	// Shaken (Confusion), both eyes always the same size and moving as one, like a jostled head:
+	// rattled jiggles the pair side to side; reeling jiggles harder and circles the gaze; overloaded
+	// keeps a small jiggle while the spirals spin. The animations exist only while their stage
+	// holds and are cancelled after (motion budget); reduced motion leaves still frames.
+	const strain = $derived(expression === "rattled" ? 1 : expression === "reeling" ? 2 : expression === "overloaded" ? 3 : 0);
 	$effect(() => {
 		const level = strain;
 		const el = pair;
 		const g = gazer;
 		if (!level || !el || !g || reduceMotion) return;
-		const a = level === 2 ? 3.5 : 1.6;
-		const wobble = el.animate([{ rotate: `${-a}deg` }, { rotate: `${a}deg` }], {
+		const a = (level === 2 ? 0.07 : level === 3 ? 0.05 : 0.04) * eyeSize;
+		const wobble = el.animate([{ translate: `${(-a).toFixed(2)}px 0` }, { translate: `${a.toFixed(2)}px 0` }], {
 			id: "wobble",
-			duration: level === 2 ? 110 : 170,
+			duration: level === 1 ? 150 : 115,
 			iterations: Number.POSITIVE_INFINITY,
 			direction: "alternate",
 			easing: "ease-in-out",
 		});
 		let spin: Animation | null = null;
 		if (level === 2) {
-			const r = 0.09 * eyeSize;
+			const r = 0.08 * eyeSize;
 			const ring = Array.from({ length: 9 }, (_, k) => ({ translate: `${(Math.cos((k / 8) * Math.PI * 2) * r).toFixed(2)}px ${(Math.sin((k / 8) * Math.PI * 2) * r).toFixed(2)}px` }));
 			spin = g.animate(ring, { id: "spin", duration: 900, iterations: Number.POSITIVE_INFINITY });
 		}
@@ -153,9 +154,9 @@
 
 	// A new expression shape (open eyes, happy arcs, hearts, closed) cross-fades with a small
 	// scale instead of swapping on one frame.
-	function morph(_node: SVGGElement, { out = false } = {}) {
+	function morph(_node: SVGGElement, { out = false, ms = 0 } = {}) {
 		return {
-			duration: reduceMotion ? 0 : out ? 140 : 200,
+			duration: reduceMotion ? 0 : ms || (out ? 140 : 200),
 			easing: cubicOut,
 			css: (t: number) => `opacity: ${t}; transform: scale(${(out ? 0.94 : 0.86) + (out ? 0.06 : 0.14) * t})`,
 		};
@@ -190,11 +191,34 @@
 		return d;
 	}
 
-	/** The dizzy spiral turns twice, once: a one-off that eases to a stop (nothing loops). */
-	function reel(node: SVGGElement) {
-		if (reduceMotion) return;
-		node.animate([{ rotate: "0deg" }, { rotate: "-720deg" }], { duration: 1600, easing: "cubic-bezier(0.2, 0.6, 0.3, 1)" });
+	/**
+	 * The spirals. Dizzy: turns twice, once, easing to a stop. Overloaded: spins while the pressure
+	 * holds (cancelled when it falls). Dazed (after the puff): slows to a stop and fades.
+	 */
+	type Reel = "once" | "spin" | "settle";
+	function reel(node: SVGGElement, mode: Reel) {
+		let running: Animation[] = [];
+		const start = (m: Reel) => {
+			if (reduceMotion) return;
+			// Carry on from the angle a spin has reached (a one-off "once" ends at a full turn).
+			const spinning = running.find((a) => a.id === "reel-spin");
+			const at = spinning ? -360 * ((Number(spinning.currentTime ?? 0) % 900) / 900) : 0;
+			for (const a of running) a.cancel();
+			if (m === "spin") running = [node.animate([{ rotate: `${at}deg` }, { rotate: `${at - 360}deg` }], { id: "reel-spin", duration: 900, iterations: Number.POSITIVE_INFINITY })];
+			else if (m === "settle")
+				running = [
+					node.animate([{ rotate: `${at}deg` }, { rotate: `${at - 300}deg` }], { duration: 1000, easing: "cubic-bezier(0.1, 0.6, 0.3, 1)", fill: "forwards" }),
+					node.animate([{ opacity: 1 }, { opacity: 0.4 }], { duration: 1000, easing: "ease-in", fill: "forwards" }),
+				];
+			else running = [node.animate([{ rotate: "0deg" }, { rotate: "-720deg" }], { duration: 1600, easing: "cubic-bezier(0.2, 0.6, 0.3, 1)" })];
+		};
+		start(mode);
+		return {
+			update: (m: Reel) => start(m),
+			destroy: () => running.forEach((a) => a.cancel()),
+		};
 	}
+	const reelMode = $derived<Reel>(expression === "overloaded" ? "spin" : expression === "dazed" ? "settle" : "once");
 
 	// ── loops ──
 	// Driven from script so that stopping one eases back to rest from wherever it was.
@@ -319,6 +343,13 @@
 			],
 			{ duration: 700, easing: "ease-in-out" },
 		);
+	}
+
+	/** Shaking off a big build-up: a quick blink with a shake of the head. */
+	export function shakeOff() {
+		if (reduceMotion) return;
+		blink("full");
+		glancer?.animate([{ rotate: "0deg" }, { rotate: "-6deg", offset: 0.25 }, { rotate: "6deg", offset: 0.55 }, { rotate: "-3deg", offset: 0.8 }, { rotate: "0deg" }], { duration: 480, easing: "ease-in-out" });
 	}
 
 	/** After a big puff: the sweat drop is wiped away with a small shake of the head. */
@@ -533,8 +564,8 @@
 										</g>
 									</g>
 								{:else if shapeOf(side) === "spiral"}
-									<g class="shape" in:morph out:morph={{ out: true }}>
-										<g use:reel style:transform-origin="{C}px 54px">
+									<g class="shape" in:morph out:morph={{ out: true, ms: 320 }}>
+										<g use:reel={reelMode} style:transform-origin="{C}px 54px">
 											<circle cx={C} cy="54" r="31" style:fill={look.colour} opacity="0.16" />
 											<path d={spiralPath(C, 54, 29, 2.6)} fill="none" style:stroke={look.colour} stroke-width="11" stroke-linecap="round" filter="url(#{uid}-bloom-{side})" opacity="0.9" />
 											<path d={spiralPath(C, 54, 29, 2.6)} fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0.85" />

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { afterReply, fallbackLook, HEARTS_COOLDOWN_MS, HeartsGate, lidFor, lookFor, MOOD_LOOKS, moodLook, saysThanks, TINTS, type EyeState } from "../src/lib/eyes/look.ts";
+import { afterReply, fallbackLook, HEARTS_COOLDOWN_MS, HeartsGate, isTired, lidFor, lookFor, MOOD_LOOKS, moodLook, saysThanks, SHAKE_STATES, shakeLook, TINTS, type EyeState } from "../src/lib/eyes/look.ts";
 
 describe("moodLook", () => {
 	test("a mood tag picks the look", () => {
@@ -158,6 +158,44 @@ describe("the everyday emotions", () => {
 	test("a few have their own colour, the rest keep the tint", () => {
 		for (const s of ["angry", "disgusted", "calm", "dizzy"] as const) expect(lookFor(s, TINTS.high).colour).not.toBe(TINTS.high);
 		for (const s of ["scared", "sorry", "grateful", "laughing", "amazed", "determined", "nervous", "sympathetic", "disappointed", "frustrated", "sleepy"] as const) expect(lookFor(s, TINTS.high).colour).toBe(TINTS.high);
+	});
+});
+
+describe("the shake stages", () => {
+	test("both eyes always the same size, level and mirror-image: no per-eye scale, shape or tilt", () => {
+		for (const s of SHAKE_STATES) {
+			const l = lookFor(s, TINTS.medium);
+			expect(l.scales).toBeUndefined();
+			expect(l.shapes).toBeUndefined();
+			expect(l.tilt).toBe(0);
+			expect(l.slant[0] + l.slant[1]).toBe(0);
+			expect(l.gaze[0]).toBe(0);
+		}
+	});
+	test("each stage reads differently: wider, then squeezed with a worried slant, then spirals", () => {
+		const rattled = lookFor("rattled", TINTS.medium);
+		const reeling = lookFor("reeling", TINTS.medium);
+		const over = lookFor("overloaded", TINTS.medium);
+		expect(rattled.scale).toBeGreaterThan(1);
+		expect(reeling.open).toBeLessThan(1);
+		expect(reeling.slant[0]).toBeGreaterThan(0);
+		expect(over.shape).toBe("spiral");
+		expect(lookFor("dazed", TINTS.medium).shape).toBe("spiral");
+	});
+	test("shakeLook follows the levels", () => {
+		expect(shakeLook(0)).toBe(null);
+		expect(shakeLook(0.15)).toBe(null);
+		expect(shakeLook(0.2)).toBe("rattled");
+		expect(shakeLook(0.4)).toBe("reeling");
+		expect(shakeLook(0.7)).toBe("reeling");
+		expect(shakeLook(0.71)).toBe("overloaded");
+	});
+	test("tired late at night or after a long session", () => {
+		expect(isTired(23, 0)).toBe(true);
+		expect(isTired(3, 0)).toBe(true);
+		expect(isTired(5, 0)).toBe(false);
+		expect(isTired(14, 0)).toBe(false);
+		expect(isTired(14, 3 * 60 * 60_000)).toBe(true);
 	});
 });
 

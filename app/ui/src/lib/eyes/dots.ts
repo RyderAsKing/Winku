@@ -81,8 +81,10 @@ export function dotBurstFor(state: EyeState): DotBurst | null {
 		case "cleared":
 		case "hover":
 			return state;
+		// The puff: on the relieved look, or on the dazed one after a big build-up (whose relieved
+		// look that follows then bursts no more).
 		case "relieved":
-		case "relievedSweat":
+		case "dazed":
 		case "angry":
 		case "frustrated":
 			return "puff";

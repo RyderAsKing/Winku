@@ -167,7 +167,9 @@ describe("emotion bursts", () => {
 	test("the new looks get a burst; calm ones settle, angry ones puff", () => {
 		expect(dotBurstFor("angry")).toBe("puff");
 		expect(dotBurstFor("frustrated")).toBe("puff");
-		expect(dotBurstFor("relievedSweat")).toBe("puff");
+		expect(dotBurstFor("relieved")).toBe("puff");
+		expect(dotBurstFor("dazed")).toBe("puff");
+		expect(dotBurstFor("relievedSweat")).toBe(null);
 		expect(dotBurstFor("sorry")).toBe("sad");
 		expect(dotBurstFor("scared")).toBe("surprised");
 		expect(dotBurstFor("calm")).toBe("calm");

@@ -432,6 +432,7 @@ export class MainState {
 
 	/** Answer a permission request. "Always" also remembers the command in settings. */
 	async decidePermission(ask: PermissionAsk, decision: Decision) {
+		if (!ask.decided) this.eyes.permissionAnswered();
 		ask.decided = decision;
 		await shell.respond({ type: "response", id: ask.requestId, ok: true, data: { decision } });
 		if (decision === "always" && this.settings && !this.settings.alwaysAllow.includes(ask.allowKey)) {
@@ -910,6 +911,8 @@ export class MainState {
 						allowKey: message.params.allowKey,
 					};
 					const target = reply && (!message.params.replyId || message.params.replyId === reply.id) ? reply : null;
+					// Nervous until it is answered (docs/EYES.md).
+					this.eyes.permissionAsked();
 					if (target) target.permissions = [...(target.permissions ?? []), ask];
 					else {
 						this.reply = emptyReply(message.params.replyId ?? newId("ask"), { permissions: [ask] });

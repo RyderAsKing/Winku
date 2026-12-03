@@ -296,6 +296,9 @@ describe("hover", () => {
 		timers.find((t) => t.ms === HOVER_MS)?.fn();
 		expect(c.state).toBe("sleeping");
 		c.touch();
+		// Waking: a small surprised blink first.
+		expect(c.state).toBe("surprised");
+		timers.find((t) => t.ms === 600)?.fn();
 		expect(c.state).toBe("hover");
 	});
 	test("Battery saver and reduced motion get a still pose, Lively does not", () => {
@@ -319,6 +322,7 @@ describe("confusion", () => {
 		doubleBlink() {},
 		exhale: () => calls.push("exhale"),
 		mop: () => calls.push("mop"),
+		shakeOff: () => calls.push("shakeOff"),
 		centre: () => ({ x: 0, y: 0, size: 30 }),
 	});
 	function make2(m: Motion, effects: "lively" | "saver" = "lively") {
@@ -341,7 +345,7 @@ describe("confusion", () => {
 		return t;
 	}
 
-	test("shaking builds pressure and the strained look; calm slow movement does not", () => {
+	test("shaking builds pressure and the shake stages; calm slow movement does not", () => {
 		const { c } = make2(motion());
 		let t = 0;
 		for (let i = 0; i < 40; i++) c.pointerAt({ x: 100 + i * 10, y: 100 }, (t += 50));
@@ -349,7 +353,7 @@ describe("confusion", () => {
 		expect(c.state).toBe("idle");
 		shake(c, t, 16);
 		expect(c.pressure).toBeGreaterThan(0.15);
-		expect(c.state).toBe("strained");
+		expect(["rattled", "reeling", "overloaded"]).toContain(c.state);
 	});
 	test("a quick reach across the screen is not a shake", () => {
 		const { c } = make2(motion());
@@ -386,20 +390,50 @@ describe("confusion", () => {
 		expect(c.pressure).toBe(0);
 		expect(c.state).toBe("idle");
 	});
-	test("a hard shake also sweats: the drop is wiped away, then rest", () => {
+	test("a hard shake: shake-off blink, dazed spirals, relieved with sweat wiped away, then rest", () => {
 		const { c, calls } = make2(motion());
 		const end = shake(c, 0, 24);
 		c.advancePressure(end + 100);
 		c.advancePressure(end + 800);
-		expect(calls).toEqual(["exhale"]);
+		expect(calls).toEqual(["exhale", "shakeOff"]);
+		expect(c.state).toBe("dazed");
+		timers.find((t) => t.ms === 1000)?.fn();
 		expect(c.state).toBe("relievedSweat");
 		timers.find((t) => t.ms === 900)?.fn();
-		expect(calls).toEqual(["exhale", "mop"]);
+		expect(calls).toEqual(["exhale", "shakeOff", "mop"]);
 		expect(c.state).toBe("relievedSweat");
 		timers.find((t) => t.ms === 2000)?.fn();
 		expect(c.relieved).toBe(false);
 		expect(c.sweaty).toBe(false);
 		expect(c.state).not.toBe("relievedSweat");
+	});
+	test("the stages follow the pressure: rattled, reeling, overloaded", () => {
+		const { c } = make2(motion());
+		const at = (p: number) => {
+			c.pressure = p;
+			return c.state;
+		};
+		expect(at(0.1)).toBe("idle");
+		expect(at(0.2)).toBe("rattled");
+		expect(at(0.5)).toBe("reeling");
+		expect(at(0.8)).toBe("overloaded");
+		expect(at(0)).toBe("idle");
+		const off = make2(motion({ confusion: { on: false } })).c;
+		off.pressure = 0.8;
+		expect(off.state).toBe("idle");
+	});
+	test("letOff by peak: big plays the whole sequence, medium just relieved, off does nothing", () => {
+		const big = make2(motion());
+		big.c.letOff(0.9);
+		expect(big.c.state).toBe("dazed");
+		const mid = make2(motion());
+		mid.c.letOff(0.5);
+		expect(mid.c.state).toBe("relieved");
+		expect(mid.calls).toEqual(["exhale"]);
+		const off = make2(motion({ confusion: { on: false } }));
+		off.c.letOff(0.9);
+		expect(off.c.state).toBe("idle");
+		expect(off.calls).toEqual([]);
 	});
 	test("the sweat respects the Confusion switch: switching it off mid-look drops it", () => {
 		const { c } = make2(motion());
@@ -451,11 +485,12 @@ describe("confusion", () => {
 	test("any activity wins and clears it; a mood or micro-face shows over it", () => {
 		const { c } = make2(motion());
 		shake(c, 0, 16);
-		expect(c.state).toBe("strained");
+		const stage = c.state;
+		expect(["rattled", "reeling", "overloaded"]).toContain(stage);
 		c.playMicro("curious");
 		expect(c.state).toBe("curious");
 		timers.find((t) => t.ms === 1300)?.fn();
-		expect(c.state).toBe("strained");
+		expect(c.state).toBe(stage);
 		c.setActivity("thinking");
 		expect(c.state).toBe("thinking");
 		expect(c.pressure).toBe(0);
@@ -484,7 +519,7 @@ describe("new moods and events", () => {
 	function make3() {
 		const calls: string[] = [];
 		const c = new EyeController();
-		c.attach({ blink() {}, glance() {}, noted() {}, yawn: () => calls.push("yawn"), wipe() {}, doubleBlink() {}, exhale() {}, centre: () => ({ x: 0, y: 0, size: 30 }) });
+		c.attach({ blink: () => calls.push("blink"), glance() {}, noted() {}, yawn: () => calls.push("yawn"), wipe() {}, doubleBlink() {}, exhale() {}, perk: () => calls.push("perk"), centre: () => ({ x: 0, y: 0 }) });
 		c.configure({ effects: "lively", hidden: false, motion: motion() });
 		return { c, calls };
 	}
@@ -525,7 +560,7 @@ describe("new moods and events", () => {
 		const { c } = make3();
 		c.error();
 		expect(c.state).toBe("error");
-		timers.find((t) => t.ms === 6000)?.fn();
+		timers.find((t) => t.ms === 3000)?.fn();
 		expect(c.state).toBe("sorry");
 		timers.at(-1)?.fn();
 		expect(c.state).toBe("idle");
@@ -533,7 +568,7 @@ describe("new moods and events", () => {
 	test("a long run shows determined once: after many steps or a few minutes", () => {
 		const a = make3().c;
 		a.setActivity("thinking");
-		for (let i = 0; i < 11; i++) a.step();
+		for (let i = 0; i < 19; i++) a.step();
 		expect(a.state).toBe("thinking");
 		a.step();
 		expect(a.state).toBe("determined");
@@ -543,13 +578,85 @@ describe("new moods and events", () => {
 		expect(a.state).toBe("thinking");
 		const b = make3().c;
 		b.setActivity("thinking");
-		const long = timers.find((t) => t.ms === 180_000);
+		const long = timers.find((t) => t.ms === 120_000);
 		expect(long).toBeDefined();
 		long?.fn();
 		expect(b.state).toBe("determined");
 		// A new run starts afresh.
 		b.setActivity("idle");
 		b.setActivity("thinking");
-		expect(timers.some((t) => t.ms === 180_000)).toBe(true);
+		expect(timers.some((t) => t.ms === 120_000)).toBe(true);
+	});
+	test("determined survives the run's own changes of activity", () => {
+		const { c } = make3();
+		c.setActivity("thinking");
+		for (let i = 0; i < 20; i++) {
+			c.step();
+			c.setActivity(i % 2 ? "speaking" : "thinking");
+		}
+		expect(c.state).toBe("determined");
+	});
+	test("a long run that went well ends proud with a bounce; a short one is just happy", () => {
+		const { c, calls } = make3();
+		c.setActivity("thinking");
+		for (let i = 0; i < 6; i++) c.step();
+		c.replyFinished(undefined, false, Date.now());
+		expect(c.state).toBe("proud");
+		expect(calls).toContain("perk");
+		const s = make3().c;
+		s.setActivity("thinking");
+		s.step();
+		s.replyFinished(undefined, false, Date.now());
+		expect(s.state).toBe("happy");
+		// The model's own tag wins.
+		const t = make3().c;
+		t.setActivity("thinking");
+		for (let i = 0; i < 6; i++) t.step();
+		t.replyFinished("calm", false, Date.now());
+		expect(t.state).toBe("calm");
+	});
+	test("a permission prompt is nervous until every open one is answered", () => {
+		const { c } = make3();
+		c.setActivity("thinking");
+		c.permissionAsked();
+		c.permissionAsked();
+		expect(c.state).toBe("nervous");
+		c.permissionAnswered();
+		expect(c.state).toBe("nervous");
+		c.permissionAnswered();
+		expect(c.state).toBe("thinking");
+		// The run ending also ends it.
+		c.permissionAsked();
+		c.setActivity("idle");
+		expect(c.state).toBe("idle");
+	});
+	test("waking up: a small surprised blink", () => {
+		const { c, calls } = make3();
+		c.sleeping = true;
+		c.touch();
+		expect(c.state).toBe("surprised");
+		expect(calls).toContain("blink");
+		timers.find((t) => t.ms === 600)?.fn();
+		expect(c.state).toBe("idle");
+	});
+	test("tired (late or a long session): sleepy now and then, with a yawn", () => {
+		const { c, calls } = make3();
+		const now = Date.now();
+		expect(c.maybeSleepy(now, 14)).toBe(false);
+		expect(c.maybeSleepy(now, 23)).toBe(true);
+		expect(c.state).toBe("sleepy");
+		expect(calls).toContain("yawn");
+		expect(c.maybeSleepy(now + 60_000, 23)).toBe(false);
+		expect(c.maybeSleepy(now + 21 * 60_000, 1)).toBe(true);
+		// Three hours in, even by day.
+		const l = make3().c;
+		expect(l.maybeSleepy(Date.now() + 3 * 60 * 60_000, 14)).toBe(true);
+	});
+	test("a lower-priority flash never cuts a mood short", () => {
+		const { c } = make3();
+		c.replyFinished("sad", false, 0);
+		c.travelling();
+		c.arrived();
+		expect(c.state).toBe("sad");
 	});
 });

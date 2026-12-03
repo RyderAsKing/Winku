@@ -95,8 +95,20 @@
 		start = { x: event.screenX, y: event.screenY };
 	}
 
+	// The pointer on the eyes keeps them awake, and with "Wake when the pointer comes near" on
+	// (Lively) it wakes them too (SPEC §4). Otherwise sleeping eyes wait for a click or a tickle.
+	// touch() restarts the sleep timer, so it is rationed while the pointer moves.
+	let lastTouch = 0;
+	function wakeEyes() {
+		const now = performance.now();
+		if (app.eyes.sleeping ? !(app.eyes.lively && app.settings?.eyes.wakeOnHover) : now - lastTouch < 2000) return;
+		lastTouch = now;
+		app.eyes.touch();
+	}
+
 	function onpointermove(event: PointerEvent) {
 		if (event.buttons === 0 && event.pointerType === "mouse" && tickle.move(event.timeStamp, event.clientX, event.clientY)) app.eyes.tickled();
+		wakeEyes();
 		if (!start) return;
 		if (Math.hypot(event.screenX - start.x, event.screenY - start.y) > 3) {
 			start = null;
@@ -230,6 +242,7 @@
 		aria-label={open ? "Close Winku" : "Open Winku"}
 		{onpointerdown}
 		onmousedown={(event) => event.preventDefault()}
+		onpointerenter={wakeEyes}
 		{onpointermove}
 		onpointerleave={() => tickle.reset()}
 		{onpointerup}

@@ -110,6 +110,8 @@ pub struct Point {
 /// Frame-rate cap choices for the dot field, and the default.
 pub const FPS_CHOICES: [u8; 3] = [15, 24, 30];
 pub const DEFAULT_FPS: u8 = 30;
+/// How near the pointer wakes sleeping eyes, in logical px.
+pub const DEFAULT_WAKE_DISTANCE: f64 = 48.0;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -126,6 +128,10 @@ pub struct Eyes {
     pub motion: Motion,
     /// Frame-rate cap of the dot field: 15, 24 or 30; anything else reads as 30.
     pub fps: u8,
+    /// Lively: sleeping eyes wake when the pointer comes within `wake_distance` of the pill.
+    pub wake_on_hover: bool,
+    /// Logical px, 0-200; anything else reads as the default, 48.
+    pub wake_distance: f64,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -208,6 +214,11 @@ impl Eyes {
         if !FPS_CHOICES.contains(&self.fps) {
             self.fps = DEFAULT_FPS;
         }
+        self.wake_distance = if self.wake_distance.is_finite() {
+            self.wake_distance.clamp(0.0, 200.0)
+        } else {
+            DEFAULT_WAKE_DISTANCE
+        };
         for t in self.motion.tunes_mut() {
             t.normalize();
         }
@@ -234,6 +245,8 @@ impl Default for Eyes {
             effects: "lively".into(),
             motion: Motion::default(),
             fps: DEFAULT_FPS,
+            wake_on_hover: true,
+            wake_distance: DEFAULT_WAKE_DISTANCE,
             extra: Extra::new(),
         }
     }
@@ -759,7 +772,7 @@ mod tests {
                 "effects": "lively", "motion": Value::Object(
                     motion.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
                 ),
-                "fps": 30
+                "fps": 30, "wakeOnHover": true, "wakeDistance": 48.0
             })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);
@@ -878,6 +891,21 @@ mod tests {
             assert_eq!(s.eyes.fps, want);
         }
         assert_eq!(Settings::default().eyes.fps, 30);
+    }
+
+    #[test]
+    fn wake_distance_is_clamped() {
+        for (given, want) in [(-5.0, 0.0), (0.0, 0.0), (120.0, 120.0), (900.0, 200.0)] {
+            let mut s: Settings =
+                serde_json::from_value(json!({ "eyes": { "wakeDistance": given } })).unwrap();
+            s.normalize();
+            assert_eq!(s.eyes.wake_distance, want);
+        }
+        let mut s = Settings::default();
+        s.eyes.wake_distance = f64::NAN;
+        s.normalize();
+        assert_eq!(s.eyes.wake_distance, 48.0);
+        assert!(s.eyes.wake_on_hover);
     }
 
     #[test]

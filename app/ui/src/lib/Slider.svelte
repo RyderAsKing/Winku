@@ -6,10 +6,11 @@
 		min,
 		max,
 		step = 0.05,
+		unit = "×",
 		onchange,
-	}: { label: string; value: number; min: number; max: number; step?: number; onchange: (value: number) => void } = $props();
+	}: { label: string; value: number; min: number; max: number; step?: number; unit?: string; onchange: (value: number) => void } = $props();
 
-	const shown = $derived(`${+value.toFixed(2)}×`);
+	const shown = $derived(`${+value.toFixed(2)}${unit === "×" ? "×" : ` ${unit}`}`);
 </script>
 
 <label class="slider">

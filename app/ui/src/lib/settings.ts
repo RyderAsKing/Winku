@@ -64,6 +64,10 @@ export interface Settings {
 		motion: Motion;
 		/** Frame-rate cap of the dot field: 15, 24 or 30. */
 		fps: 15 | 24 | 30;
+		/** Lively: sleeping eyes wake when the pointer comes near the pill. */
+		wakeOnHover: boolean;
+		/** Logical px, 0–200: how near counts. */
+		wakeDistance: number;
 	};
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";

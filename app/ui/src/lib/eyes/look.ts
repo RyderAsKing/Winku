@@ -19,6 +19,21 @@ export type EyeState =
 	| "embarrassed"
 	| "bored"
 	| "wink"
+	| "angry"
+	| "scared"
+	| "disgusted"
+	| "sorry"
+	| "grateful"
+	| "calm"
+	| "laughing"
+	| "amazed"
+	| "determined"
+	| "nervous"
+	| "sympathetic"
+	| "disappointed"
+	| "frustrated"
+	| "dizzy"
+	| "sleepy"
 	| "squint"
 	| "error"
 	| "cleared"
@@ -29,7 +44,9 @@ export type EyeState =
 	/** Shaking the mouse has built up pressure (Confusion). */
 	| "strained"
 	/** The pressure was let off: a relieved, half-closed look. */
-	| "relieved";
+	| "relieved"
+	/** Relieved after a big build-up: also a sweat drop that gets wiped away. */
+	| "relievedSweat";
 
 /** Short looks shown after a reply finishes. */
 export type MoodLook =
@@ -45,12 +62,27 @@ export type MoodLook =
 	| "annoyed"
 	| "embarrassed"
 	| "bored"
-	| "wink";
+	| "wink"
+	| "angry"
+	| "scared"
+	| "disgusted"
+	| "sorry"
+	| "grateful"
+	| "calm"
+	| "laughing"
+	| "amazed"
+	| "determined"
+	| "nervous"
+	| "sympathetic"
+	| "disappointed"
+	| "frustrated"
+	| "dizzy"
+	| "sleepy";
 
 /** Every mood look, for tests and the gallery. */
-export const MOOD_LOOKS: readonly MoodLook[] = ["happy", "hearts", "sad", "surprised", "pondering", "curious", "confused", "proud", "excited", "annoyed", "embarrassed", "bored", "wink"];
+export const MOOD_LOOKS: readonly MoodLook[] = ["happy", "hearts", "sad", "surprised", "pondering", "curious", "confused", "proud", "excited", "annoyed", "embarrassed", "bored", "wink", "angry", "scared", "disgusted", "sorry", "grateful", "calm", "laughing", "amazed", "determined", "nervous", "sympathetic", "disappointed", "frustrated", "dizzy", "sleepy"];
 
-export type EyeShape = "rect" | "arc" | "heart" | "crescent";
+export type EyeShape = "rect" | "arc" | "heart" | "crescent" | "spiral";
 
 /** Resting tint by thinking level (SPEC §4). State colours take over during activity. */
 export const TINTS: Record<ThinkingLevel, string> = {
@@ -71,7 +103,13 @@ const STATE_COLOURS: Partial<Record<EyeState, string>> = {
 	cleared: "#E7FFFB",
 	sleeping: "#8ED8D3",
 	drawing: "#C8F27A",
+	// A few feelings have a colour of their own; the rest keep the resting tint.
+	angry: "#FF6F61",
+	disgusted: "#B5DC6A",
+	calm: "#A9F0D6",
+	dizzy: "#D9B8FF",
 };
+
 
 export interface Look {
 	colour: string;
@@ -93,6 +131,8 @@ export interface Look {
 	blush: boolean;
 	ring: boolean;
 	tear: boolean;
+	/** A bead of sweat beside one eye (scared, nervous, frustrated, relieved after a hard shake). */
+	sweat: boolean;
 	/** Opacity of the glow behind the eye body. */
 	glow: number;
 	/** Continuous loop, only while the bar is showing and motion is allowed. */
@@ -112,6 +152,7 @@ export function lookFor(state: EyeState, tint: string, hover = 1): Look {
 		blush: false,
 		ring: false,
 		tear: false,
+		sweat: false,
 		glow: 0.9,
 		loop: "none",
 	};
@@ -151,6 +192,51 @@ export function lookFor(state: EyeState, tint: string, hover = 1): Look {
 			return { ...base, open: 0.45, gaze: [0.06, 0.1] };
 		case "wink":
 			return { ...base, shapes: ["rect", "arc"], blush: true, gaze: [0, -0.02] };
+		case "angry":
+			// Stronger than annoyed: lids pressed low, steep inward slant, glaring dead ahead, red.
+			return { ...base, scale: 1.04, open: 0.42, slant: [-20, 20], gaze: [0, 0.03], glow: 1 };
+		case "scared":
+			// Wide eyes, brows up, a glance up and away, a bead of sweat; a ring of alarm.
+			return { ...base, scale: 1.2, slant: [10, -10], gaze: [-0.06, -0.12], ring: true, sweat: true };
+		case "disgusted":
+			// A wrinkled nose: one eye squashed, one half shut, the pair turned away; green.
+			return { ...base, tilt: 7, scales: [0.88, 1.02], open: 0.58, slant: [-10, 8], gaze: [-0.14, 0.06] };
+		case "sorry":
+			// Apologetic: brows up in the middle, eyes lowered, a tear and a glance down.
+			return { ...base, scale: 0.97, tilt: 4, open: 0.74, slant: [15, -15], gaze: [0, 0.15], tear: true };
+		case "grateful":
+			// Soft closed arcs, a gentle bow of the head, blush and a warm ring.
+			return { ...base, shape: "arc", scale: 1.04, tilt: -7, gaze: [0, 0.04], blush: true, ring: true };
+		case "calm":
+			// Peaceful: closed, relaxed crescents, a touch bigger, dim and green-teal.
+			return { ...base, shape: "crescent", scale: 1.1, gaze: [0, -0.02], glow: 0.65 };
+		case "laughing":
+			// Squeezed-shut arcs, tilted back, bouncing.
+			return { ...base, shape: "arc", scale: 1.14, tilt: 6, gaze: [0, -0.04], blush: true, loop: "bounce" };
+		case "amazed":
+			// Awe: huge eyes, gaze up, a ring, extra glow.
+			return { ...base, scale: 1.26, gaze: [0, -0.14], ring: true, glow: 1 };
+		case "determined":
+			// Set jaw: lids level and low, steady gaze ahead, a little bigger and bright.
+			return { ...base, scale: 1.06, open: 0.64, slant: [-9, 9], gaze: [0, -0.02], glow: 1 };
+		case "nervous":
+			// Smaller eyes, brows up, glancing aside, a bead of sweat.
+			return { ...base, scale: 0.95, tilt: 3, open: 0.9, slant: [8, -8], gaze: [-0.15, -0.04], sweat: true };
+		case "sympathetic":
+			// Caring: brows up and in, a soft head tilt toward you, blush.
+			return { ...base, scale: 1.04, tilt: 8, open: 0.88, slant: [10, -10], gaze: [0.05, 0.05], blush: true };
+		case "disappointed":
+			// Heavy lids, a long look down, a sag at the outer corners.
+			return { ...base, scales: [1, 0.94], open: 0.55, slant: [9, -9], gaze: [0.02, 0.15] };
+		case "frustrated":
+			// Annoyed and worn out: low lids, one eye smaller, the pair tilted, a bead of sweat.
+			return { ...base, tilt: 5, scales: [1.04, 0.94], open: 0.5, slant: [-15, 15], gaze: [-0.1, 0.1], sweat: true };
+		case "dizzy":
+			// Spirals for eyes, the pair reeling.
+			return { ...base, shape: "spiral", tilt: -8, gaze: [0, 0] };
+		case "sleepy":
+			// Drowsy but awake: lids sagging, outer corners down, gaze low, glow dimmed.
+			return { ...base, open: 0.4, tilt: 3, slant: [5, -5], gaze: [0, 0.1], glow: 0.75 };
 		case "squint":
 			// An idle micro-emotion: a tiny contented squint.
 			return { ...base, open: 0.55, blush: true };
@@ -167,6 +253,9 @@ export function lookFor(state: EyeState, tint: string, hover = 1): Look {
 		case "relieved":
 			// After the puff: lids half down, a soft smile in the cheeks.
 			return { ...base, open: 0.55, slant: [-3, 3], gaze: [0, 0.05], blush: true };
+		case "relievedSweat":
+			// The relieved look plus a bead of sweat, wiped away a moment later (Eyes.mop).
+			return { ...base, open: 0.55, slant: [-3, 3], gaze: [0, 0.05], blush: true, sweat: true };
 		case "sleeping":
 			return { ...base, shape: "crescent" };
 		case "drawing":
@@ -207,9 +296,19 @@ export class HeartsGate {
 }
 
 /** The look after a reply once the hearts cooldown applies: hearts too soon become happy. */
-export function afterReply(look: MoodLook | null, hearts: HeartsGate, now: number): MoodLook | null {
-	if (look === "hearts" && !hearts.take(now)) return "happy";
+export function afterReply(look: MoodLook | null, hearts: HeartsGate, now: number, tooSoon: MoodLook = "happy"): MoodLook | null {
+	if (look === "hearts" && !hearts.take(now)) return tooSoon;
 	return look;
+}
+
+/**
+ * Fallback rules for a reply without a mood tag, from what was said: the user is down (sympathetic)
+ * or the reply opens with an apology (sorry). Thanks is handled by `saysThanks`.
+ */
+export function fallbackLook(userText: string, replyText: string): MoodLook | null {
+	if (/^\W*(sorry|apologi[sz]e|i apologi[sz]e|my (mistake|bad|apologies)|oops)\b/i.test(replyText)) return "sorry";
+	if (/\b(i['’]?m|i am|feeling|feel)\s+(so |really |very |pretty )?(sad|down|upset|depressed|lonely|anxious|stressed|exhausted|hopeless)\b|\b(bad|rough|awful|terrible) day\b|\bi (failed|got fired|lost my)\b|\bpassed away\b/i.test(userText)) return "sympathetic";
+	return null;
 }
 
 /** The fallback rule for hearts: the user said thanks. */

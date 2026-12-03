@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { afterReply, HEARTS_COOLDOWN_MS, HeartsGate, lidFor, lookFor, MOOD_LOOKS, moodLook, saysThanks, TINTS, type EyeState } from "../src/lib/eyes/look.ts";
+import { afterReply, fallbackLook, HEARTS_COOLDOWN_MS, HeartsGate, lidFor, lookFor, MOOD_LOOKS, moodLook, saysThanks, TINTS, type EyeState } from "../src/lib/eyes/look.ts";
 
 describe("moodLook", () => {
 	test("a mood tag picks the look", () => {
@@ -111,5 +111,63 @@ describe("extra mood looks", () => {
 			expect(Math.abs(look.gaze[0])).toBeLessThanOrEqual(0.2);
 			expect(Math.abs(look.gaze[1])).toBeLessThanOrEqual(0.2);
 		}
+	});
+});
+
+describe("the everyday emotions", () => {
+	const FEELINGS = ["angry", "scared", "disgusted", "sorry", "grateful", "calm", "laughing", "amazed", "determined", "nervous", "sympathetic", "disappointed", "frustrated", "dizzy", "sleepy"] as const;
+	test("every one is a mood look, reachable by its tag", () => {
+		for (const mood of FEELINGS) {
+			expect(MOOD_LOOKS).toContain(mood);
+			expect(moodLook(mood, false)).toBe(mood);
+		}
+	});
+	test("angry is fiercer than annoyed; disappointed is heavier than sad; amazed is bigger than surprised", () => {
+		const [angry, annoyed] = [lookFor("angry", "#fff"), lookFor("annoyed", "#fff")];
+		expect(angry.open).toBeLessThan(annoyed.open);
+		expect(Math.abs(angry.slant[0])).toBeGreaterThan(Math.abs(annoyed.slant[0]));
+		expect(lookFor("disappointed", "#fff").open).toBeLessThan(lookFor("sad", "#fff").open);
+		expect(lookFor("amazed", "#fff").scale).toBeGreaterThan(lookFor("surprised", "#fff").scale);
+	});
+	test("scared and nervous sweat, frustrated too; sorry has a tear; dizzy has spirals", () => {
+		for (const s of ["scared", "nervous", "frustrated"] as const) expect(lookFor(s, "#fff").sweat).toBe(true);
+		expect(lookFor("sorry", "#fff").tear).toBe(true);
+		expect(lookFor("dizzy", "#fff").shape).toBe("spiral");
+	});
+	test("laughing is the only new look that loops, and calm is closed crescents", () => {
+		for (const s of FEELINGS) expect(lookFor(s, "#fff").loop).toBe(s === "laughing" ? "bounce" : "none");
+		expect(lookFor("calm", "#fff").shape).toBe("crescent");
+	});
+	test("a few have their own colour, the rest keep the tint", () => {
+		for (const s of ["angry", "disgusted", "calm", "dizzy"] as const) expect(lookFor(s, TINTS.high).colour).not.toBe(TINTS.high);
+		for (const s of ["scared", "sorry", "grateful", "laughing", "amazed", "determined", "nervous", "sympathetic", "disappointed", "frustrated", "sleepy"] as const) expect(lookFor(s, TINTS.high).colour).toBe(TINTS.high);
+	});
+});
+
+describe("relieved after a hard shake", () => {
+	test("relievedSweat is relieved plus a drop; the plain relieved has none", () => {
+		const plain = lookFor("relieved", TINTS.medium);
+		const wet = lookFor("relievedSweat", TINTS.medium);
+		expect(plain.sweat).toBe(false);
+		expect(wet.sweat).toBe(true);
+		expect({ ...wet, sweat: false }).toEqual(plain);
+		expect(wet.loop).toBe("none");
+	});
+});
+
+describe("fallback rules", () => {
+	test("an apology in the reply is sorry", () => {
+		for (const text of ["Sorry, that didn't work.", "I apologize for the mix-up.", "My mistake! Fixed."]) expect(fallbackLook("do it", text)).toBe("sorry");
+		expect(fallbackLook("do it", "Done. Sorry-free code.")).toBeNull();
+	});
+	test("a sad user is met with sympathy", () => {
+		for (const text of ["I'm so sad today", "i am feeling really down", "had a rough day", "I failed my exam", "my dog passed away"]) expect(fallbackLook(text, "ok")).toBe("sympathetic");
+		for (const text of ["what's the weather", "the sad song lyrics", "I'm fine"]) expect(fallbackLook(text, "ok")).toBeNull();
+	});
+	test("hearts too soon after thanks fall back to the given look", () => {
+		const gate = new HeartsGate();
+		expect(afterReply("hearts", gate, 0, "grateful")).toBe("hearts");
+		expect(afterReply("hearts", gate, 10, "grateful")).toBe("grateful");
+		expect(afterReply("hearts", gate, 10)).toBe("happy");
 	});
 });

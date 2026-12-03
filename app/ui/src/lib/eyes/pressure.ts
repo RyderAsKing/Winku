@@ -40,6 +40,8 @@ export interface Advance {
 	level: number;
 	/** True once per build-up, when the pressure is let off. */
 	release: boolean;
+	/** On a release: the level it was let off from (a big one also sweats). */
+	peak: number;
 }
 
 export class Pressure {
@@ -101,6 +103,7 @@ export class Pressure {
 		this.#at = now;
 		const dt = Math.max(0, (now - at) / 1000);
 		let release = false;
+		let peak = 0;
 		if (this.level > 0) {
 			if (this.#releasing) {
 				this.level -= this.#rate * dt;
@@ -108,6 +111,7 @@ export class Pressure {
 				this.level -= SLOW_DECAY * dt;
 			} else if (this.level >= RELEASE_AT) {
 				release = true;
+				peak = this.level;
 				this.#releasing = true;
 				this.#rate = this.level / RELEASE_S;
 			} else {
@@ -120,7 +124,7 @@ export class Pressure {
 			// Nothing to drain until the next build-up, which must not inherit the quiet gap.
 			this.#at = null;
 		}
-		return { level: this.level, release };
+		return { level: this.level, release, peak };
 	}
 
 	/** Forget everything (the eyes got busy, or Confusion was switched off). */

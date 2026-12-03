@@ -52,7 +52,7 @@ test("a tag in the middle is removed, the last valid mood wins", () => {
 });
 
 test("accepts the extra mood tags", () => {
-	for (const mood of ["curious", "confused", "proud", "excited", "annoyed", "embarrassed", "bored", "wink"] as const) {
+	for (const mood of ["curious", "confused", "proud", "excited", "annoyed", "embarrassed", "bored", "wink", "angry", "scared", "disgusted", "sorry", "grateful", "calm", "laughing", "amazed", "determined", "nervous", "sympathetic", "disappointed", "frustrated", "dizzy", "sleepy"] as const) {
 		expect(MOODS).toContain(mood);
 		expect(stripMood(`ok <mood:${mood}>`)).toEqual({ text: "ok", mood });
 	}

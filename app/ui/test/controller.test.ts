@@ -318,6 +318,7 @@ describe("confusion", () => {
 		wipe() {},
 		doubleBlink() {},
 		exhale: () => calls.push("exhale"),
+		mop: () => calls.push("mop"),
 		centre: () => ({ x: 0, y: 0, size: 30 }),
 	});
 	function make2(m: Motion, effects: "lively" | "saver" = "lively") {
@@ -368,10 +369,11 @@ describe("confusion", () => {
 		off.setHeld(true);
 		expect(off.state).toBe("idle");
 	});
-	test("when the shaking stops it lets off a puff, then a relieved look, then rest", () => {
+	test("a medium build-up lets off a puff, then a relieved look, then rest, with no sweat", () => {
 		const { c, calls } = make2(motion());
-		const end = shake(c, 0, 24);
+		const end = shake(c, 0, 11);
 		expect(c.pressure).toBeGreaterThan(0.35);
+		expect(c.pressure).toBeLessThan(0.7);
 		c.advancePressure(end + 100);
 		c.advancePressure(end + 800);
 		expect(calls).toEqual(["exhale"]);
@@ -382,6 +384,32 @@ describe("confusion", () => {
 		c.advancePressure(end + 2400);
 		c.advancePressure(end + 3000);
 		expect(c.pressure).toBe(0);
+		expect(c.state).toBe("idle");
+	});
+	test("a hard shake also sweats: the drop is wiped away, then rest", () => {
+		const { c, calls } = make2(motion());
+		const end = shake(c, 0, 24);
+		c.advancePressure(end + 100);
+		c.advancePressure(end + 800);
+		expect(calls).toEqual(["exhale"]);
+		expect(c.state).toBe("relievedSweat");
+		timers.find((t) => t.ms === 900)?.fn();
+		expect(calls).toEqual(["exhale", "mop"]);
+		expect(c.state).toBe("relievedSweat");
+		timers.find((t) => t.ms === 2000)?.fn();
+		expect(c.relieved).toBe(false);
+		expect(c.sweaty).toBe(false);
+		expect(c.state).not.toBe("relievedSweat");
+	});
+	test("the sweat respects the Confusion switch: switching it off mid-look drops it", () => {
+		const { c } = make2(motion());
+		const end = shake(c, 0, 24);
+		c.advancePressure(end + 100);
+		c.advancePressure(end + 800);
+		expect(c.sweaty).toBe(true);
+		c.configure({ effects: "lively", hidden: false, motion: motion({ confusion: { on: false } }) });
+		expect(c.sweaty).toBe(false);
+		expect(c.relieved).toBe(false);
 		expect(c.state).toBe("idle");
 	});
 	test("while there is pressure it keeps itself going on one-off timers, and stops at 0", () => {
@@ -449,5 +477,79 @@ describe("confusion", () => {
 		expect(c.pressure).toBeGreaterThan(0);
 		c.configure({ effects: "saver", hidden: false, motion: motion() });
 		expect(c.pressure).toBe(0);
+	});
+});
+
+describe("new moods and events", () => {
+	function make3() {
+		const calls: string[] = [];
+		const c = new EyeController();
+		c.attach({ blink() {}, glance() {}, noted() {}, yawn: () => calls.push("yawn"), wipe() {}, doubleBlink() {}, exhale() {}, centre: () => ({ x: 0, y: 0, size: 30 }) });
+		c.configure({ effects: "lively", hidden: false, motion: motion() });
+		return { c, calls };
+	}
+	test("every new mood tag shows its own look for its time", () => {
+		for (const mood of ["angry", "scared", "disgusted", "sorry", "grateful", "calm", "laughing", "amazed", "determined", "nervous", "sympathetic", "disappointed", "frustrated", "dizzy", "sleepy"] as const) {
+			const { c } = make3();
+			c.replyFinished(mood, false, 0);
+			expect(c.state).toBe(mood);
+			const ms = timers.at(-1)?.ms ?? 0;
+			expect(ms).toBeGreaterThan(1000);
+			timers.at(-1)?.fn();
+			expect(c.state).toBe("idle");
+		}
+	});
+	test("sleepy yawns once as it shows", () => {
+		const { c, calls } = make3();
+		c.replyFinished("sleepy", false, 0);
+		expect(calls).toEqual(["yawn"]);
+	});
+	test("thanks without a tag: hearts, then grateful while hearts are on cooldown", () => {
+		const { c } = make3();
+		c.replyFinished(undefined, true, 0);
+		expect(c.state).toBe("hearts");
+		c.replyFinished(undefined, true, 1000);
+		expect(c.state).toBe("grateful");
+	});
+	test("a fallback rule applies only without a tag", () => {
+		const { c } = make3();
+		c.replyFinished(undefined, false, 0, "sympathetic");
+		expect(c.state).toBe("sympathetic");
+		const n = make3().c;
+		n.replyFinished("neutral", false, 0, "sympathetic");
+		expect(n.state).toBe("idle");
+		c.replyFinished("happy", false, 0, "sorry");
+		expect(c.state).toBe("happy");
+	});
+	test("an error clears into a brief sorry", () => {
+		const { c } = make3();
+		c.error();
+		expect(c.state).toBe("error");
+		timers.find((t) => t.ms === 6000)?.fn();
+		expect(c.state).toBe("sorry");
+		timers.at(-1)?.fn();
+		expect(c.state).toBe("idle");
+	});
+	test("a long run shows determined once: after many steps or a few minutes", () => {
+		const a = make3().c;
+		a.setActivity("thinking");
+		for (let i = 0; i < 11; i++) a.step();
+		expect(a.state).toBe("thinking");
+		a.step();
+		expect(a.state).toBe("determined");
+		timers.at(-1)?.fn();
+		expect(a.state).toBe("thinking");
+		a.step();
+		expect(a.state).toBe("thinking");
+		const b = make3().c;
+		b.setActivity("thinking");
+		const long = timers.find((t) => t.ms === 180_000);
+		expect(long).toBeDefined();
+		long?.fn();
+		expect(b.state).toBe("determined");
+		// A new run starts afresh.
+		b.setActivity("idle");
+		b.setActivity("thinking");
+		expect(timers.some((t) => t.ms === 180_000)).toBe(true);
 	});
 });

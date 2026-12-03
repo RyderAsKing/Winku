@@ -10,7 +10,7 @@
 import { untrack } from "svelte";
 import type { Mood } from "../../../../../engine/src/protocol.ts";
 import { defaultMotion, type Motion, type Tune } from "../settings.ts";
-import { Pressure, UNEVEN_AT } from "./pressure.ts";
+import { Pressure, STEAM_AT, UNEVEN_AT } from "./pressure.ts";
 import { BIG_SACCADE, blinkGap, blinkKind, distance, gazeToward, type Vec } from "./gaze.ts";
 import { afterReply, type EyeState, HeartsGate, type MoodLook, moodLook } from "./look.ts";
 
@@ -32,6 +32,8 @@ interface EyeHandle {
 	centre(): { x: number; y: number; size: number } | null;
 	/** A squash and an exhale, for letting off pressure. */
 	exhale(): void;
+	/** Wipes the sweat drop away with a small shake of the head (after a big puff). */
+	mop?(): void;
 }
 
 /** The parts of Settings > Eyes the controller reads. */
@@ -60,6 +62,21 @@ const MOOD_MS: Record<MoodLook, number> = {
 	embarrassed: 2400,
 	bored: 2600,
 	wink: 1500,
+	angry: 2400,
+	scared: 2000,
+	disgusted: 2200,
+	sorry: 2600,
+	grateful: 2400,
+	calm: 2800,
+	laughing: 2200,
+	amazed: 2200,
+	determined: 1800,
+	nervous: 2200,
+	sympathetic: 2800,
+	disappointed: 2600,
+	frustrated: 2400,
+	dizzy: 2400,
+	sleepy: 2800,
 };
 
 /** Idle micro-emotions, about once a minute: a curious tilt, a tiny squint or a double blink. */
@@ -71,6 +88,16 @@ const CARET_GLANCE_MS = 2500;
 const PRESSURE_STEP_MS = 100;
 /** How long the relieved look stays after the puff, ms. */
 const RELIEVED_MS = 1000;
+/** After a big build-up (at the steam level) the relieved look also sweats: it lasts this long, ms,
+ * and the drop is wiped away at `MOP_AT_MS`. */
+const SWEAT_RELIEVED_MS = 2000;
+const MOP_AT_MS = 900;
+/** A run this long (ms) or this many tool steps shows the determined look once. */
+const LONG_RUN_MS = 3 * 60_000;
+const LONG_RUN_STEPS = 12;
+const DETERMINED_MS = 1800;
+/** How long Winku looks sorry after an error has cleared, ms. */
+const SORRY_AFTER_ERROR_MS = 2600;
 /** The pointer must rest on the pill this long before the hover look. */
 const HOVER_DELAY_MS = 250;
 /** Idle glance every 5-12 s, a micro-emotion every 45-75 s (÷ the motion's frequency). Blinks have
@@ -108,13 +135,15 @@ export class EyeController {
 	relieved = $state(false);
 	/** The pill is being dragged: it blushes (the Held motion). */
 	held = $state(false);
+	/** The puff came from a big build-up: the relieved look also sweats. */
+	sweaty = $state(false);
 
 	readonly state: EyeState = $derived.by(() => {
 		if (this.sleeping) return "sleeping";
 		if (this.transient) return this.transient;
 		if (this.activity !== "idle") return this.activity;
 		if (this.held && this.#motion.held.on) return "embarrassed";
-		if (this.relieved) return "relieved";
+		if (this.relieved) return this.sweaty ? "relievedSweat" : "relieved";
 		if (this.#motion.confusion.on && this.pressure > UNEVEN_AT) return "strained";
 		return this.hovering && this.#motion.hover.on ? "hover" : "idle";
 	});
@@ -163,6 +192,10 @@ export class EyeController {
 	#hoverTimer: ReturnType<typeof setTimeout> | undefined;
 	#pressureTimer: ReturnType<typeof setTimeout> | undefined;
 	#relievedTimer: ReturnType<typeof setTimeout> | undefined;
+	#mopTimer: ReturnType<typeof setTimeout> | undefined;
+	#longRunTimer: ReturnType<typeof setTimeout> | undefined;
+	#steps = 0;
+	#determinedShown = false;
 	readonly #pressure = new Pressure();
 	readonly #hearts = new HeartsGate();
 	#tickles: number[] = [];
@@ -271,27 +304,37 @@ export class EyeController {
 	advancePressure(now = performance.now()) {
 		const r = this.#pressure.advance(now);
 		this.pressure = r.level;
-		if (r.release) this.#puff();
+		if (r.release) this.#puff(r.peak);
 		clearTimeout(this.#pressureTimer);
 		if (this.#pressure.active) this.#pressureTimer = setTimeout(() => this.advancePressure(), PRESSURE_STEP_MS);
 	}
 
 	/** The shaking stopped with enough pressure: a puff, then a relieved look for a moment. */
-	#puff() {
+	#puff(peak: number) {
+		// The sweat belongs to Confusion: it only shows while that motion is on.
+		this.sweaty = this.#motion.confusion.on && peak >= STEAM_AT;
 		this.relieved = true;
 		this.#handle?.exhale();
 		clearTimeout(this.#relievedTimer);
-		this.#relievedTimer = setTimeout(() => {
-			this.relieved = false;
-		}, RELIEVED_MS);
+		clearTimeout(this.#mopTimer);
+		if (this.sweaty) this.#mopTimer = setTimeout(() => this.#handle?.mop?.(), MOP_AT_MS);
+		this.#relievedTimer = setTimeout(
+			() => {
+				this.relieved = false;
+				this.sweaty = false;
+			},
+			this.sweaty ? SWEAT_RELIEVED_MS : RELIEVED_MS,
+		);
 	}
 
 	#stopPressure() {
 		clearTimeout(this.#pressureTimer);
 		clearTimeout(this.#relievedTimer);
+		clearTimeout(this.#mopTimer);
 		this.#pressure.reset();
 		this.pressure = 0;
 		this.relieved = false;
+		this.sweaty = false;
 	}
 
 	/** The text caret of the app being typed in: a brief glance at it. */
@@ -303,6 +346,7 @@ export class EyeController {
 	setActivity(activity: Activity) {
 		if (activity !== "idle") this.touch();
 		if (activity !== "error") clearTimeout(this.#errorTimer);
+		this.#trackRun(activity);
 		this.activity = activity;
 		if (activity !== "idle") {
 			this.#clearTransient();
@@ -311,21 +355,51 @@ export class EyeController {
 		this.#scheduleIdle();
 	}
 
-	/** Errors are shown for a while, then the eyes recover on their own. */
+	/** Errors are shown for a while, then the eyes recover on their own, a little sorry. */
 	error() {
 		this.setActivity("error");
 		this.#errorTimer = setTimeout(() => {
-			if (this.activity === "error") this.setActivity("idle");
+			if (this.activity !== "error") return;
+			this.setActivity("idle");
+			this.#flash("sorry", SORRY_AFTER_ERROR_MS);
 		}, 6000);
+	}
+
+	/** A tool step started in the agent's run: a long run shows the determined look once. */
+	step() {
+		this.#steps++;
+		if (this.#steps >= LONG_RUN_STEPS) this.#determined();
+	}
+
+	/** Tracks one agent run (from the first activity to idle) for the determined look. */
+	#trackRun(next: Activity) {
+		const running = next !== "idle" && next !== "error" && next !== "listening";
+		if (!running) {
+			clearTimeout(this.#longRunTimer);
+			this.#longRunTimer = undefined;
+			this.#steps = 0;
+			this.#determinedShown = false;
+			return;
+		}
+		if (this.#longRunTimer === undefined && !this.#determinedShown) this.#longRunTimer = setTimeout(() => this.#determined(), LONG_RUN_MS);
+	}
+
+	#determined() {
+		if (this.#determinedShown || this.activity === "idle") return;
+		this.#determinedShown = true;
+		clearTimeout(this.#longRunTimer);
+		this.#flash("determined", DETERMINED_MS);
 	}
 
 	/**
 	 * A reply finished. The mood tag decides the look; without one, the fallback rules are a
 	 * short happy look, or hearts when the user said thanks (SPEC §4). `neutral` shows nothing.
 	 */
-	replyFinished(mood: Mood | undefined, userSaidThanks: boolean, now = Date.now()) {
+	replyFinished(mood: Mood | undefined, userSaidThanks: boolean, now = Date.now(), fallback: MoodLook | null = null) {
 		this.setActivity("idle");
-		const look = afterReply(moodLook(mood, userSaidThanks), this.#hearts, now);
+		// Without a tag: thanks is hearts (rare) or else grateful; other rules (a sad user, an apology) next.
+		let look = afterReply(moodLook(mood, userSaidThanks), this.#hearts, now, "grateful");
+		if (mood === undefined && !userSaidThanks && fallback) look = fallback;
 		if (look) this.#flash(look, MOOD_MS[look]);
 	}
 
@@ -392,6 +466,7 @@ export class EyeController {
 	#flash(transient: Transient, ms: number) {
 		clearTimeout(this.#transientTimer);
 		this.transient = transient;
+		if (transient === "sleepy") this.#handle?.yawn();
 		this.#transientTimer = setTimeout(() => {
 			this.transient = null;
 		}, ms);
@@ -487,7 +562,7 @@ export class EyeController {
 
 	/** Stops every timer (a controller made for a preview, not the app's own). */
 	dispose() {
-		for (const t of [this.#transientTimer, this.#sleepTimer, this.#blinkTimer, this.#glanceTimer, this.#afterSaccadeTimer, this.#microTimer, this.#gazeTimer, this.#errorTimer, this.#microResetTimer, this.#hoverTimer, this.#pressureTimer, this.#relievedTimer]) clearTimeout(t);
+		for (const t of [this.#transientTimer, this.#sleepTimer, this.#blinkTimer, this.#glanceTimer, this.#afterSaccadeTimer, this.#microTimer, this.#gazeTimer, this.#errorTimer, this.#microResetTimer, this.#hoverTimer, this.#pressureTimer, this.#relievedTimer, this.#mopTimer, this.#longRunTimer]) clearTimeout(t);
 	}
 
 	/** Plays a blink or glance once, now (the Settings preview's buttons). */

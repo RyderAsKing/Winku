@@ -10,7 +10,7 @@ import type {
 import { pathsText, toAttachment } from "../lib/dropimage.ts";
 import { setFps } from "../lib/eyes/clock.ts";
 import { EyeController } from "../lib/eyes/controller.svelte.ts";
-import { lidFor, saysThanks, TINTS } from "../lib/eyes/look.ts";
+import { fallbackLook, lidFor, saysThanks, TINTS } from "../lib/eyes/look.ts";
 import type { Settings } from "../lib/settings.ts";
 import {
 	type DownloadProgress,
@@ -805,6 +805,7 @@ export class MainState {
 				}
 				if (reply && reply.id !== message.id) break;
 				reply?.tools.push({ toolCallId: message.toolCallId, name: message.name, summary: message.summary, ok: null });
+				this.eyes.step();
 				this.eyes.setActivity("thinking");
 				break;
 			case "tool_end": {
@@ -835,7 +836,12 @@ export class MainState {
 				}
 				this.busy = false;
 				if (message.aborted) this.eyes.setActivity("idle");
-				else if (!reply?.error) this.eyes.replyFinished(message.mood, saysThanks(this.#lastUserText));
+				else if (!reply?.error) {
+					// Fallback rules when the model sent no tag: a failed tool, an apology or a sad user.
+					const failed = reply?.tools.some((t) => t.ok === false);
+					const fallback = failed ? "sorry" : fallbackLook(this.#lastUserText, message.text);
+					this.eyes.replyFinished(message.mood, saysThanks(this.#lastUserText), Date.now(), fallback);
+				}
 				this.#speakReply(message.id, message.text, message.aborted || Boolean(reply?.error));
 				void this.loadTranscript();
 				this.#armBubble();

@@ -228,6 +228,7 @@ export class MainState {
 			.catch(() => {});
 		this.hasKey = hasKey;
 		this.settings = settings;
+		applyAppearance(settings.eyes);
 		const layout = await shell.windowLayout().catch(() => null);
 		if (layout) this.layout = layout;
 	}
@@ -520,6 +521,7 @@ export class MainState {
 
 	async connected(settings: Settings) {
 		this.settings = settings;
+		applyAppearance(settings.eyes);
 		this.hasKey = await shell.secretPresent();
 		this.focusTick += 1;
 	}

@@ -15,7 +15,7 @@
 	import Eyes from "../lib/eyes/Eyes.svelte";
 	import Dots from "../lib/eyes/Dots.svelte";
 	import { lookFor } from "../lib/eyes/look.ts";
-	import { gazeToward, TickleDetector } from "../lib/eyes/gaze.ts";
+	import { GAZE_REST_MS, gazeToward, TickleDetector } from "../lib/eyes/gaze.ts";
 	import Meta from "./Meta.svelte";
 	import { shell } from "../lib/shell.ts";
 	import { INPUT_LINES } from "./stage.ts";
@@ -77,6 +77,12 @@
 		const on = app.eyes.follows;
 		void shell.gazeFollow(on).catch(() => {});
 		if (!on) app.pointer = null;
+	});
+	// A pointer that stays still a while is let go of: the eyes drift back to the middle.
+	$effect(() => {
+		if (!app.pointer) return;
+		const rest = setTimeout(() => (app.pointer = null), GAZE_REST_MS);
+		return () => clearTimeout(rest);
 	});
 	const follow = $derived.by((): [number, number] => {
 		const at = app.pointer;

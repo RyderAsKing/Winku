@@ -12,8 +12,15 @@ import type {
 } from "../../../../engine/src/protocol.ts";
 import type { Settings } from "./settings.ts";
 
-/** Credential Manager accounts: the provider key (default) and the Brave Search key. */
-export type SecretAccount = "api-key" | "search-api-key";
+/** Credential Manager accounts: the provider key (default) and one key per hosted search provider. */
+export type SecretAccount = "api-key" | "search-api-key" | "search-key-tavily" | "search-key-exa" | "search-key-serper";
+
+/** One result of Test search. */
+export interface SearchHit {
+	title: string;
+	url: string;
+	snippet: string;
+}
 
 export type WindowMode = "pill" | "bar" | "transcript";
 
@@ -207,6 +214,8 @@ export const shell = {
 	secretSet: (apiKey: string, account?: SecretAccount) => invoke<void>("secret_set", { apiKey, account }),
 	secretClear: (account?: SecretAccount) => invoke<void>("secret_clear", { account }),
 	secretPresent: (account?: SecretAccount) => invoke<boolean>("secret_present", { account }),
+	/** Runs the saved web search choice once: the first three results, or rejects with the reason. */
+	searchTest: (query: string) => invoke<{ results: SearchHit[] }>("search_test", { query }),
 	windowMode: (mode: WindowMode) => invoke<void>("window_mode", { mode }),
 	/** The stage size and the shapes drawn on it (logical px). The window becomes the stage around
 	 * the pill, clipped to the shapes on Windows. Returns which way things grow. */

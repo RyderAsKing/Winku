@@ -17,6 +17,8 @@ export interface Hotkeys {
 
 export type EyeSize = "small" | "medium" | "large";
 
+export type SearchProvider = "searxng" | "brave" | "tavily" | "exa" | "serper" | "off";
+
 export interface Settings {
 	version: 1;
 	provider: ProviderConfig | null;
@@ -53,6 +55,8 @@ export interface Settings {
 		say: SpeechLength;
 		listeningPaused: boolean;
 	};
+	/** Web search (SPEC §7): the provider and where a SearXNG instance lives. Keys never come here. */
+	search: { provider: SearchProvider; searxngUrl: string };
 	memory: {
 		/** Bring related notes along with each message (SPEC §9 Recall). */
 		recall: boolean;

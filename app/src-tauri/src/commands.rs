@@ -85,6 +85,15 @@ pub async fn engine_call(engine: State<'_, Engine>, message: Value) -> Result<Va
     engine.call(message).await
 }
 
+/// Settings > Tools > Web search > Test search: runs the saved provider once in the engine and
+/// returns `{ results }` (the first three) or an error.
+#[tauri::command]
+pub async fn search_test(engine: State<'_, Engine>, query: String) -> Result<Value, String> {
+    engine
+        .call(serde_json::json!({ "type": "search_test", "query": query }))
+        .await
+}
+
 /// Answers a Request the main window handles: `permission` (step 6) or `visual_show`.
 #[tauri::command]
 pub fn engine_respond(engine: State<'_, Engine>, mut response: Value) -> Result<(), String> {

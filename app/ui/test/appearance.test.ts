@@ -9,6 +9,9 @@ import {
 	FIXED_COLOURS,
 	onFace,
 	restingTint,
+	SYSTEM_LIGHT,
+	systemVars,
+	themeStyle,
 	THEME_IDS,
 	THEMES,
 	themeOf,
@@ -90,5 +93,38 @@ describe("eyes on a face", () => {
 		expect(contrast(out, "#e4e9f1")).toBeGreaterThanOrEqual(3);
 		expect(Number.parseInt(out.slice(1, 3), 16)).toBeLessThanOrEqual(0xff);
 		expect(darkenFor("nonsense", "#e4e9f1")).toBe("nonsense");
+	});
+});
+
+describe("Settings and History follow the OS scheme, not the theme", () => {
+	test("dark sets nothing (the Midnight palette and the page's own tuning); light sets a full palette", () => {
+		expect(systemVars(true)).toEqual({});
+		const light = systemVars(false);
+		expect(light["--panel"]).toBe(SYSTEM_LIGHT.panel);
+		expect(light["--text"]).toBe(SYSTEM_LIGHT.text);
+		expect(light["--ink"]).toBe("0 0 0");
+		// The same structure as a theme: every variable a theme sets, plus the knob.
+		for (const k of Object.keys(themeVars("snow"))) expect(light[k]).toBeDefined();
+		expect(light["--knob"]).toBeDefined();
+	});
+	test("the light palette reads at 4.5:1 or better on its surfaces", () => {
+		for (const bg of [SYSTEM_LIGHT.panel, SYSTEM_LIGHT.raised]) {
+			for (const fg of [SYSTEM_LIGHT.text, SYSTEM_LIGHT.muted, SYSTEM_LIGHT.faint, SYSTEM_LIGHT.accent, SYSTEM_LIGHT.error]) expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
+		}
+		expect(contrast(SYSTEM_LIGHT.onAccent, SYSTEM_LIGHT.accent)).toBeGreaterThanOrEqual(4.5);
+	});
+	test("the pill previews spell out the chosen theme, Midnight included, so a light page cannot leak in", () => {
+		expect(themeStyle("midnight")).toBe("");
+		const mid = themeStyle("midnight", true);
+		expect(mid).toContain(`--face-hi:${THEMES.midnight.hi}`);
+		expect(mid).toContain("--ink:255 255 255");
+		expect(themeStyle("snow", true)).toBe(themeStyle("snow"));
+	});
+	test("Settings and History never apply the theme to their page", () => {
+		for (const page of ["../src/settings/App.svelte", "../src/history/App.svelte"]) {
+			const src = readFileSync(new URL(page, import.meta.url), "utf8");
+			expect(src).not.toContain("applyAppearance");
+			expect(src).toContain("followSystemScheme");
+		}
 	});
 });

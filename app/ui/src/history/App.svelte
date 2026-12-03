@@ -3,8 +3,8 @@
 	// delete one (a thread's visuals go with it).
 	import type { HistoryEntry, TranscriptItem } from "../../../../engine/src/protocol.ts";
 	import "../lib/theme.css";
-	import { applyAppearance } from "../lib/appearance.svelte.ts";
-	import { onEngine, onSettingsChanged, shell } from "../lib/shell.ts";
+	import { followSystemScheme } from "../lib/appearance.svelte.ts";
+	import { onEngine, shell } from "../lib/shell.ts";
 	import TranscriptList from "../main/TranscriptList.svelte";
 
 	let query = $state("");
@@ -93,12 +93,8 @@
 		return () => clearTimeout(timer);
 	});
 
-	// The theme follows Settings > Eyes > Look, live.
-	$effect(() => {
-		void shell.settingsGet().then((s) => applyAppearance(s.eyes)).catch(() => {});
-		const unlisten = onSettingsChanged((s) => applyAppearance(s.eyes));
-		return () => void unlisten.then((u) => u());
-	});
+	// The page follows the OS light or dark scheme, live, not Winku's theme (SPEC §4).
+	$effect(() => followSystemScheme());
 
 	$effect(() => {
 		const unlisten = onEngine((m) => {

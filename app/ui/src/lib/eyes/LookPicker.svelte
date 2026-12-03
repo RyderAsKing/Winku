@@ -9,6 +9,8 @@
 		restingTint,
 		THEME_IDS,
 		THEMES,
+		themeOf,
+		themeStyle,
 		type EyeColourId,
 		type ThemeId,
 	} from "../appearance.ts";
@@ -23,7 +25,8 @@
 </script>
 
 <div class="look">
-	<div class="preview">
+	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
+	<div class="preview" style={themeStyle(themeOf(eyes.theme), true)}>
 		<div class="pill" role="img" aria-label="Preview of the eyes with the chosen theme and colour">
 			<Eyes expression="idle" {tint} eyeSize={30} spacing={40} />
 		</div>
@@ -86,6 +89,10 @@
 		justify-content: center;
 		gap: 16px;
 		flex-wrap: wrap;
+		/* The theme's own panel, so the sample bubble shows as it will in the bar. */
+		padding: 14px;
+		border-radius: 14px;
+		background: var(--panel);
 	}
 	.pill {
 		display: grid;

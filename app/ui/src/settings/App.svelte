@@ -1583,6 +1583,28 @@
 						/>
 					</div>
 					<div class="row">
+						<div class="label"><span class="title">Effects</span><span class="desc">Lively: the eyes blink and look around even at rest. Battery saver: they keep still unless the bar is open.</span></div>
+						<Select
+							label="Effects"
+							options={[
+								{ value: "lively", label: "Lively" },
+								{ value: "saver", label: "Battery saver" },
+							] satisfies SelectOption<Settings["eyes"]["effects"]>[]}
+							value={settings.eyes.effects}
+							onchange={(effects) => save({ eyes: { ...settings!.eyes, effects } })}
+						/>
+					</div>
+					{#if settings.eyes.effects === "lively"}
+						<div class="row">
+							<div class="label"><span class="title">Follow the pointer</span><span class="desc">The eyes look toward your mouse.</span></div>
+							<Switch label="Follow the pointer" checked={settings.eyes.followPointer} onchange={(v) => save({ eyes: { ...settings!.eyes, followPointer: v } })} />
+						</div>
+						<div class="row">
+							<div class="label"><span class="title">Look at the text box when typing</span><span class="desc">Windows only. A quick glance at the caret in the app you type in.</span></div>
+							<Switch label="Look at the text box when typing" checked={settings.eyes.lookAtTyping} onchange={(v) => save({ eyes: { ...settings!.eyes, lookAtTyping: v } })} />
+						</div>
+					{/if}
+					<div class="row">
 						<div class="label"><span class="title">Hide the eyes</span><span class="desc">A tray icon appears while they're hidden.</span></div>
 						<Switch label="Hide the eyes" checked={settings.eyes.hidden} onchange={(v) => save({ eyes: { ...settings!.eyes, hidden: v } })} />
 					</div>

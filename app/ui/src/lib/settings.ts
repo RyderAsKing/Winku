@@ -16,6 +16,7 @@ export interface Hotkeys {
 }
 
 export type EyeSize = "small" | "medium" | "large";
+export type EyeEffects = "lively" | "saver";
 
 export interface Settings {
 	version: 1;
@@ -34,7 +35,17 @@ export interface Settings {
 	actions: ActionSpec[];
 	hotkeys: Hotkeys;
 	leaderKey: string | null;
-	eyes: { hidden: boolean; size: EyeSize; positions: Record<string, { x: number; y: number }> };
+	eyes: {
+		hidden: boolean;
+		size: EyeSize;
+		positions: Record<string, { x: number; y: number }>;
+		/** Lively: idle blinks while the bar is hidden, pointer and caret gaze. Saver: still when hidden. */
+		effects: EyeEffects;
+		/** Lively only: the gaze eases toward the pointer. */
+		followPointer: boolean;
+		/** Lively only, Windows: glance at the caret while typing in another app. */
+		lookAtTyping: boolean;
+	};
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";
 		tts: "os" | "supertonic";

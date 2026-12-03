@@ -115,8 +115,22 @@ pub struct Eyes {
     pub size: String,
     /// Pill positions (physical px, top-left) keyed by monitor-layout signature.
     pub positions: BTreeMap<String, Point>,
+    /// `"lively"` (default) or `"saver"` (Battery saver: still while the bar is hidden); anything
+    /// else reads as lively.
+    pub effects: String,
+    /// Lively only: the gaze eases toward the pointer.
+    pub follow_pointer: bool,
+    /// Lively only, Windows: glance at the caret while the user types in another app.
+    pub look_at_typing: bool,
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+impl Eyes {
+    /// Pointer and caret effects are live: Lively and the eyes shown.
+    pub fn lively(&self) -> bool {
+        self.effects != "saver" && !self.hidden
+    }
 }
 
 impl Default for Eyes {
@@ -125,6 +139,9 @@ impl Default for Eyes {
             hidden: false,
             size: "small".into(),
             positions: BTreeMap::new(),
+            effects: "lively".into(),
+            follow_pointer: true,
+            look_at_typing: true,
             extra: Extra::new(),
         }
     }
@@ -629,7 +646,10 @@ mod tests {
         assert_eq!(value["hotkeys"]["actions"][4], "Ctrl+Alt+5");
         assert_eq!(
             value["eyes"],
-            json!({ "hidden": false, "size": "small", "positions": {} })
+            json!({
+                "hidden": false, "size": "small", "positions": {},
+                "effects": "lively", "followPointer": true, "lookAtTyping": true
+            })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);
         assert_eq!(value["voice"]["listeningPaused"], false);
@@ -696,6 +716,21 @@ mod tests {
         assert_eq!(settings.leader_key.as_deref(), Some("F13"));
         let back = serde_json::to_value(&settings).unwrap();
         assert!(back.get("guideFollowsSelection").is_none());
+    }
+
+    #[test]
+    fn old_eyes_settings_get_lively_defaults() {
+        let input = json!({ "eyes": { "hidden": false, "size": "medium", "positions": {} } });
+        let settings: Settings = serde_json::from_value(input).unwrap();
+        assert_eq!(settings.eyes.effects, "lively");
+        assert!(settings.eyes.follow_pointer);
+        assert!(settings.eyes.look_at_typing);
+        assert!(settings.eyes.lively());
+        let saver: Settings =
+            serde_json::from_value(json!({ "eyes": { "effects": "saver" } })).unwrap();
+        assert!(!saver.eyes.lively());
+        let hidden: Settings = serde_json::from_value(json!({ "eyes": { "hidden": true } })).unwrap();
+        assert!(!hidden.eyes.lively());
     }
 
     #[test]

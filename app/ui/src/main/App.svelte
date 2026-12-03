@@ -11,7 +11,7 @@
 	import Meta from "./Meta.svelte";
 	import HotkeyHints from "./HotkeyHints.svelte";
 	import ReplyBubble from "./ReplyBubble.svelte";
-	import { barWidth, GAP, headHeight, STRIP, stageSize, wideReasons } from "./stage.ts";
+	import { AUTO_FOLD_MS, barWidth, GAP, headHeight, STRIP, stageSize, wideReasons } from "./stage.ts";
 	import { MainState } from "./state.svelte.ts";
 	import TranscriptList from "./TranscriptList.svelte";
 	import Visual from "./Visual.svelte";
@@ -107,13 +107,14 @@
 		// The strip's pills leave at once, so there is nothing to wait for there.
 		const shrinking = same && sent !== null && (next.headW < sent.headW || next.bubbleH < sent.bubbleH || next.bubbleW < sent.bubbleW);
 		const shorter = same && sent !== null && next.headH < sent.headH;
-		// Narrowing after scrolling back takes 260 ms; closing the bar, less.
-		if (shrinking) shrinkTimer = setTimeout(() => send(next), next.bubbleW < (sent?.bubbleW ?? 0) || next.headW < (sent?.headW ?? 0) ? 280 : 240);
+		// Narrowing after scrolling back takes 260 ms; closing the bar, less; an auto-collapse, more.
+		const wait = app.folding ? AUTO_FOLD_MS + 40 : next.bubbleW < (sent?.bubbleW ?? 0) || next.headW < (sent?.headW ?? 0) ? 280 : 240;
+		if (shrinking) shrinkTimer = setTimeout(() => send(next), wait);
 		else if (shorter && sent) {
 			// The bar is getting shorter and the bubble moves up with it at once: give the bubble
 			// its new place now, and keep the bar's old outline until it has finished shrinking.
 			send(next, sent.headH);
-			shrinkTimer = setTimeout(() => send(next), 240);
+			shrinkTimer = setTimeout(() => send(next), app.folding ? AUTO_FOLD_MS + 40 : 240);
 		} else send(next);
 	});
 

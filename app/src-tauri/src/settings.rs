@@ -107,6 +107,10 @@ pub struct Point {
     pub y: f64,
 }
 
+/// Seconds of nothing happening before the open bar folds (SPEC §3, auto-collapse), and the range.
+pub const DEFAULT_COLLAPSE_SECONDS: u16 = 30;
+pub const COLLAPSE_SECONDS: std::ops::RangeInclusive<u16> = 5..=1800;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Eyes {
@@ -115,8 +119,21 @@ pub struct Eyes {
     pub size: String,
     /// Pill positions (physical px, top-left) keyed by monitor-layout signature.
     pub positions: BTreeMap<String, Point>,
+    /// Fold the open bar back to the pill after `collapse_seconds` with nothing happening.
+    pub auto_collapse: bool,
+    /// 5-1800; anything else reads as the default, 30.
+    pub collapse_seconds: u16,
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+impl Eyes {
+    /// Values the app knows; anything else reads as the default.
+    pub fn normalize(&mut self) {
+        if !COLLAPSE_SECONDS.contains(&self.collapse_seconds) {
+            self.collapse_seconds = DEFAULT_COLLAPSE_SECONDS;
+        }
+    }
 }
 
 impl Default for Eyes {
@@ -125,6 +142,8 @@ impl Default for Eyes {
             hidden: false,
             size: "small".into(),
             positions: BTreeMap::new(),
+            auto_collapse: true,
+            collapse_seconds: DEFAULT_COLLAPSE_SECONDS,
             extra: Extra::new(),
         }
     }
@@ -376,6 +395,7 @@ impl Settings {
     /// action hotkeys, and voice choices the app knows.
     pub fn normalize(&mut self) {
         self.voice.normalize();
+        self.eyes.normalize();
         let defaults = default_actions();
         self.actions.truncate(5);
         let have = self.actions.len();
@@ -629,7 +649,7 @@ mod tests {
         assert_eq!(value["hotkeys"]["actions"][4], "Ctrl+Alt+5");
         assert_eq!(
             value["eyes"],
-            json!({ "hidden": false, "size": "small", "positions": {} })
+            json!({ "hidden": false, "size": "small", "positions": {}, "autoCollapse": true, "collapseSeconds": 30 })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);
         assert_eq!(value["voice"]["listeningPaused"], false);
@@ -696,6 +716,26 @@ mod tests {
         assert_eq!(settings.leader_key.as_deref(), Some("F13"));
         let back = serde_json::to_value(&settings).unwrap();
         assert!(back.get("guideFollowsSelection").is_none());
+    }
+
+    #[test]
+    fn collapse_seconds_out_of_range_read_as_the_default() {
+        for (seconds, want) in [
+            (0, 30),
+            (4, 30),
+            (5, 5),
+            (180, 180),
+            (1800, 1800),
+            (1801, 30),
+        ] {
+            let mut settings: Settings =
+                serde_json::from_value(json!({ "eyes": { "collapseSeconds": seconds } })).unwrap();
+            settings.normalize();
+            assert_eq!(settings.eyes.collapse_seconds, want, "{seconds}");
+        }
+        let old: Settings = serde_json::from_value(json!({ "eyes": { "size": "small" } })).unwrap();
+        assert!(old.eyes.auto_collapse);
+        assert_eq!(old.eyes.collapse_seconds, 30);
     }
 
     #[test]

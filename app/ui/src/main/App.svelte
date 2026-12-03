@@ -138,7 +138,17 @@
 </script>
 
 <!-- Any of these over Winku keeps the open bar from folding away when idle. -->
-<svelte:window {onkeydown} {onblur} onpointermove={() => app.nudge()} onpointerdown={() => app.nudge()} onwheel={() => app.nudge()} oninput={() => app.nudge()} />
+<!-- Nothing in the bar is draggable: a press-and-drag on the message (selected text, a link in
+     the reply) would lift a ghost copy of it off the bar. Files dropped in from outside still land. -->
+<svelte:window
+	{onkeydown}
+	{onblur}
+	onpointermove={() => app.nudge()}
+	onpointerdown={() => app.nudge()}
+	onwheel={() => app.nudge()}
+	oninput={() => app.nudge()}
+	ondragstart={(event) => event.preventDefault()}
+/>
 
 <div class="root" class:framed>
 	<div
@@ -214,7 +224,9 @@
 	:global(html),
 	:global(body) {
 		background: transparent;
-		overflow: hidden;
+		/* clip, not hidden: a hidden page can still be scrolled, and dragging a text selection
+		   past the edge would auto-scroll it, sliding the bar inside the window. */
+		overflow: clip;
 	}
 	.root {
 		width: 100%;

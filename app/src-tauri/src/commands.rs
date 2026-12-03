@@ -28,6 +28,7 @@ pub fn apply_settings(app: &AppHandle, old: &Settings, new: &Settings) {
     if old.updates != new.updates {
         crate::update::on_policy_changed(app);
     }
+    crate::eyes_fx::apply(new);
     if old.eyes.hidden != new.eyes.hidden {
         window::apply_eyes_visibility(app);
     }
@@ -95,6 +96,13 @@ pub fn engine_respond(engine: State<'_, Engine>, mut response: Value) -> Result<
 #[tauri::command]
 pub fn settings_get(store: State<'_, Store>) -> Settings {
     store.get()
+}
+
+/// The UI reports whether the eyes are awake (not asleep, motion allowed); the pointer and caret
+/// are read only then.
+#[tauri::command]
+pub fn eyes_awake(awake: bool) {
+    crate::eyes_fx::set_awake(awake);
 }
 
 #[tauri::command]

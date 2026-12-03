@@ -91,6 +91,14 @@ test("rejects configure with an unknown model without breaking", async () => {
 	await engine.shutdown();
 }, T);
 
+test("accepts the extra mood tags", async () => {
+	const { stripMood, MOODS } = await import("../src/mood.ts");
+	for (const mood of ["curious", "confused", "proud", "excited", "annoyed", "embarrassed", "bored", "wink"]) {
+		expect(MOODS).toContain(mood as (typeof MOODS)[number]);
+		expect(stripMood(`ok <mood:${mood}>`)).toEqual({ text: "ok", mood });
+	}
+});
+
 test("strips the mood tag from deltas and reports the mood", async () => {
 	const engine = start();
 	await engine.configure({

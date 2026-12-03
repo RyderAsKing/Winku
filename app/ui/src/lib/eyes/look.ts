@@ -11,13 +11,38 @@ export type EyeState =
 	| "sad"
 	| "surprised"
 	| "pondering"
+	| "curious"
+	| "confused"
+	| "proud"
+	| "excited"
+	| "annoyed"
+	| "embarrassed"
+	| "bored"
+	| "wink"
+	| "squint"
 	| "error"
 	| "cleared"
 	| "sleeping"
 	| "drawing";
 
 /** Short looks shown after a reply finishes. */
-export type MoodLook = "happy" | "hearts" | "sad" | "surprised" | "pondering";
+export type MoodLook =
+	| "happy"
+	| "hearts"
+	| "sad"
+	| "surprised"
+	| "pondering"
+	| "curious"
+	| "confused"
+	| "proud"
+	| "excited"
+	| "annoyed"
+	| "embarrassed"
+	| "bored"
+	| "wink";
+
+/** Every mood look, for tests and the gallery. */
+export const MOOD_LOOKS: readonly MoodLook[] = ["happy", "hearts", "sad", "surprised", "pondering", "curious", "confused", "proud", "excited", "annoyed", "embarrassed", "bored", "wink"];
 
 export type EyeShape = "rect" | "arc" | "heart" | "crescent";
 
@@ -45,6 +70,8 @@ const STATE_COLOURS: Partial<Record<EyeState, string>> = {
 export interface Look {
 	colour: string;
 	shape: EyeShape;
+	/** Per-eye shape, [left, right], when the eyes differ (a wink); else `shape` for both. */
+	shapes?: [EyeShape, EyeShape];
 	/** Eye scale relative to the resting size. */
 	scale: number;
 	/** Per-eye scale, [left, right], when the eyes differ (Drawing's magnifier); else `scale` for both. */
@@ -97,6 +124,26 @@ export function lookFor(state: EyeState, tint: string): Look {
 		case "pondering":
 			// The thinking pose in the resting tint, for a reply that ends on an open question.
 			return { ...base, tilt: -9, gaze: [0.1, -0.11] };
+		case "curious":
+			// A head tilt with a slightly bigger eye on the side it leans toward.
+			return { ...base, tilt: 9, scales: [1.03, 1.14], gaze: [0.14, -0.1] };
+		case "confused":
+			return { ...base, tilt: -6, scales: [0.92, 1.14], slant: [8, -5], gaze: [-0.08, -0.04] };
+		case "proud":
+			return { ...base, open: 0.62, slant: [-4, 4], gaze: [0, -0.12], blush: true };
+		case "excited":
+			return { ...base, scale: 1.18, gaze: [0, -0.08], blush: true, loop: "bounce" };
+		case "annoyed":
+			return { ...base, open: 0.5, slant: [-12, 12], gaze: [0.14, 0.02] };
+		case "embarrassed":
+			return { ...base, open: 0.7, slant: [6, -6], gaze: [-0.13, 0.12], blush: true };
+		case "bored":
+			return { ...base, open: 0.45, gaze: [0.06, 0.1] };
+		case "wink":
+			return { ...base, shapes: ["rect", "arc"], blush: true, gaze: [0, -0.02] };
+		case "squint":
+			// An idle micro-emotion: a tiny contented squint.
+			return { ...base, open: 0.55, blush: true };
 		case "error":
 			return { ...base, slant: [-16, 16], gaze: [0, 0.06], open: 0.78, tear: true };
 		case "cleared":

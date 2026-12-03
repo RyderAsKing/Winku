@@ -553,6 +553,11 @@ pub fn cursor_position() -> Option<(i32, i32)> {
     Some((at.x.round() as i32, at.y.round() as i32))
 }
 
+/// The text caret of another app. Not available here.
+pub fn caret_position() -> Option<(i32, i32)> {
+    None
+}
+
 /// Waits about one frame.
 pub fn wait_frame() {
     std::thread::sleep(Duration::from_millis(8));

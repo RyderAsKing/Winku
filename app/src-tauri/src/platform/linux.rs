@@ -692,6 +692,11 @@ pub fn cursor_position() -> Option<(i32, i32)> {
         .map(|p| (i32::from(p.root_x), i32::from(p.root_y)))
 }
 
+/// The text caret of another app. Not available here.
+pub fn caret_position() -> Option<(i32, i32)> {
+    None
+}
+
 /// Waits about one frame (60 Hz). X11 has no portable way to wait for the compositor.
 pub fn wait_frame() {
     std::thread::sleep(Duration::from_millis(16));

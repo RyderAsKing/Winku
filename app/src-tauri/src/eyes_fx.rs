@@ -1,0 +1,176 @@
+//! Lively eyes, shell side (SPEC §4): the text caret of the app you type in, sent to the eyes as
+//! a `caret` event in logical px from the main window's top-left. (The pointer is `gaze.rs`.)
+//!
+//! One thread, asleep on a condvar unless there is something to read. It reads the caret a few
+//! times a second, and only for `TYPING_MS` after a key press that `hint` saw through Raw Input.
+//! Events go out only when the position moved by `MIN_MOVE` or more. Nothing runs while the
+//! setting is off or Battery saver is on, the eyes are hidden or asleep (the UI says so through
+//! `eyes_awake`), or a fullscreen app has focus. No UI Automation anywhere (ARCHITECTURE
+//! "Chromium cost").
+
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::settings::Settings;
+
+/// Smallest move, in logical px, that is worth an event.
+const MIN_MOVE: f64 = 6.0;
+/// The caret is read only this long after the last key press.
+const TYPING_MS: u64 = 3000;
+const CARET_EVERY: Duration = Duration::from_millis(250);
+
+static CARET_ON: AtomicBool = AtomicBool::new(false);
+static AWAKE: AtomicBool = AtomicBool::new(true);
+static LAST_KEY: AtomicU64 = AtomicU64::new(0);
+static START: OnceLock<Instant> = OnceLock::new();
+static GATE: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
+
+fn now_ms() -> u64 {
+    START.get_or_init(Instant::now).elapsed().as_millis() as u64 + 1
+}
+
+/// Whether the caret glance is live for these settings (Lively, shown, switched on, Windows).
+pub fn caret_for(settings: &Settings) -> bool {
+    let eyes = &settings.eyes;
+    eyes.lively() && eyes.look_at_typing && cfg!(windows)
+}
+
+/// Applies the settings; called at start and whenever they change.
+pub fn apply(settings: &Settings) {
+    CARET_ON.store(caret_for(settings), Ordering::SeqCst);
+    wake();
+}
+
+/// The UI says whether the eyes are awake (not asleep, motion allowed).
+pub fn set_awake(awake: bool) {
+    if AWAKE.swap(awake, Ordering::SeqCst) != awake {
+        wake();
+    }
+}
+
+/// A key went down somewhere (from the Raw Input watcher): the caret is worth a look for a while.
+pub fn key_pressed() {
+    if !CARET_ON.load(Ordering::Relaxed) {
+        return;
+    }
+    LAST_KEY.store(now_ms(), Ordering::Relaxed);
+    wake();
+}
+
+/// Re-evaluates what to do (fullscreen changed, settings changed, a key came).
+pub fn wake() {
+    let _guard = GATE.0.lock().unwrap_or_else(|e| e.into_inner());
+    GATE.1.notify_all();
+}
+
+fn wait(timeout: Option<Duration>) {
+    let guard = GATE.0.lock().unwrap_or_else(|e| e.into_inner());
+    match timeout {
+        Some(t) => drop(GATE.1.wait_timeout(guard, t).unwrap_or_else(|e| e.into_inner())),
+        None => drop(GATE.1.wait(guard).unwrap_or_else(|e| e.into_inner())),
+    }
+}
+
+/// A screen position (physical px) in logical px from the window's top-left corner.
+pub fn to_logical(point: (i32, i32), origin: (i32, i32), scale: f64) -> (f64, f64) {
+    let s = if scale > 0.0 { scale } else { 1.0 };
+    (
+        f64::from(point.0 - origin.0) / s,
+        f64::from(point.1 - origin.1) / s,
+    )
+}
+
+/// True when `now` is the first position or has moved at least `MIN_MOVE` from the last one sent.
+pub fn moved_enough(last: Option<(f64, f64)>, now: (f64, f64)) -> bool {
+    match last {
+        None => true,
+        Some(l) => (now.0 - l.0).hypot(now.1 - l.1) >= MIN_MOVE,
+    }
+}
+
+fn typing_recent() -> bool {
+    let last = LAST_KEY.load(Ordering::Relaxed);
+    last != 0 && now_ms().saturating_sub(last) < TYPING_MS
+}
+
+pub fn start(app: &AppHandle) {
+    if START.set(Instant::now()).is_err() {
+        return;
+    }
+    apply(&app.state::<crate::settings::Store>().get());
+    let app = app.clone();
+    std::thread::spawn(move || run(&app));
+}
+
+fn emit(app: &AppHandle, event: &str, at: (f64, f64)) {
+    let _ = app.emit_to(
+        crate::window::MAIN,
+        event,
+        &json!({ "x": at.0.round(), "y": at.1.round() }),
+    );
+}
+
+fn run(app: &AppHandle) {
+    let mut last_caret: Option<(f64, f64)> = None;
+    loop {
+        let live = CARET_ON.load(Ordering::SeqCst)
+            && AWAKE.load(Ordering::SeqCst)
+            && !crate::fullscreen::active();
+        if !live || !typing_recent() {
+            last_caret = None;
+            wait(None);
+            continue;
+        }
+        let Some(window) = app.get_webview_window(crate::window::MAIN) else {
+            wait(Some(Duration::from_secs(1)));
+            continue;
+        };
+        let origin = window.outer_position().ok().map(|p| (p.x, p.y));
+        let scale = window.scale_factor().unwrap_or(1.0);
+        if let (Some(origin), Some(p)) = (origin, crate::platform::caret_position()) {
+            let at = to_logical(p, origin, scale);
+            if moved_enough(last_caret, at) {
+                last_caret = Some(at);
+                emit(app, "caret", at);
+            }
+        }
+        wait(Some(CARET_EVERY));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converts_physical_to_logical_from_the_window_corner() {
+        assert_eq!(to_logical((1100, 500), (1000, 400), 2.0), (50.0, 50.0));
+        assert_eq!(to_logical((90, 10), (100, 20), 1.0), (-10.0, -10.0));
+        assert_eq!(to_logical((10, 10), (0, 0), 0.0), (10.0, 10.0));
+    }
+
+    #[test]
+    fn only_meaningful_moves_are_sent() {
+        assert!(moved_enough(None, (0.0, 0.0)));
+        assert!(!moved_enough(Some((10.0, 10.0)), (13.0, 12.0)));
+        assert!(moved_enough(Some((10.0, 10.0)), (16.0, 10.0)));
+    }
+
+    #[test]
+    fn caret_glance_follows_the_settings() {
+        let mut s = Settings::default();
+        assert_eq!(caret_for(&s), cfg!(windows));
+        s.eyes.look_at_typing = false;
+        assert!(!caret_for(&s));
+        s.eyes.look_at_typing = true;
+        s.eyes.effects = "saver".into();
+        assert!(!caret_for(&s));
+        s.eyes.effects = "lively".into();
+        s.eyes.hidden = true;
+        assert!(!caret_for(&s));
+    }
+}

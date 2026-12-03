@@ -35,7 +35,7 @@
 	const width = $derived(spacing + box);
 	const loop = $derived(animate && !reduceMotion ? look.loop : "none");
 	// Lid edge in % of the eye box; a soft mask rather than a dark cap, so it works on any face.
-	const lidEdge = $derived(lid > 0.01 && look.shape === "rect" ? ((14 + lid * 68) / 108) * 100 : 0);
+	const lidEdge = $derived(lid > 0.01 && (look.shapes ?? [look.shape]).includes("rect") ? ((14 + lid * 68) / 108) * 100 : 0);
 	// Download progress: the lit part rises through the eye body (20..88 of the box); the rest is dim.
 	const fillEdge = $derived(progress === null ? null : ((20 + Math.min(Math.max(progress, 0), 1) * 68) / 108) * 100);
 	const lidMask = $derived(
@@ -320,7 +320,8 @@
 									</filter>
 								</defs>
 
-								{#if look.shape === "rect"}
+								{@const shape = look.shapes?.[side] ?? look.shape}
+								{#if shape === "rect"}
 									<g class="shape" in:morph out:morph={{ out: true }}>
 										{#if look.ring}
 											<rect x="13" y={bodyY - 7} width="82" height={bodyH + 14} rx="25" fill="none" style:stroke={look.colour} stroke-width="2" opacity="0.35" />
@@ -334,13 +335,13 @@
 											<path d="M 90 64 Q 96 76 88 82 Q 84 72 90 64 Z" fill="#7FD4FF" opacity="0.9" />
 										{/if}
 									</g>
-								{:else if look.shape === "arc"}
+								{:else if shape === "arc"}
 									<g class="shape" in:morph out:morph={{ out: true }}>
 										<path d={filledArc(C, 68, 74, 46, 30)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.95" />
 										<path d={filledArc(C, 68, 74, 46, 30)} fill="url(#{uid}-fill-{side})" />
 										<path d={filledArc(C - 6, 58, 30, 14, 6)} fill="#fff" opacity="0.6" />
 									</g>
-								{:else if look.shape === "heart"}
+								{:else if shape === "heart"}
 									<g class="shape" in:morph out:morph={{ out: true }}>
 										<path d={heartPath(C, 56, 62)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.9" />
 										<path d={heartPath(C, 56, 62)} fill="url(#{uid}-fill-{side})" />

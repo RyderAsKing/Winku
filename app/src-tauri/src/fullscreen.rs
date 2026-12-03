@@ -51,6 +51,7 @@ fn changed(app: &AppHandle, fullscreen: bool) {
     if ACTIVE.swap(fullscreen, Ordering::SeqCst) == fullscreen {
         return;
     }
+    crate::eyes_fx::wake();
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || crate::window::apply_eyes_visibility(&handle));
 }

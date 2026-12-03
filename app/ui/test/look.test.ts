@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { afterReply, HEARTS_COOLDOWN_MS, HeartsGate, lidFor, lookFor, moodLook, saysThanks, TINTS, type EyeState } from "../src/lib/eyes/look.ts";
+import { afterReply, HEARTS_COOLDOWN_MS, HeartsGate, lidFor, lookFor, MOOD_LOOKS, moodLook, saysThanks, TINTS, type EyeState } from "../src/lib/eyes/look.ts";
 
 describe("moodLook", () => {
 	test("a mood tag picks the look", () => {
@@ -82,5 +82,34 @@ describe("lookFor", () => {
 	test("every state looks different", () => {
 		const keys = states.map((s) => JSON.stringify(lookFor(s, TINTS.medium)));
 		expect(new Set(keys).size).toBe(states.length);
+	});
+});
+
+describe("extra mood looks", () => {
+	const NEW = ["curious", "confused", "proud", "excited", "annoyed", "embarrassed", "bored", "wink"] as const;
+	test("every new mood tag picks its own look", () => {
+		for (const mood of NEW) expect(moodLook(mood, false)).toBe(mood);
+	});
+	test("every mood look is distinct from rest and from each other", () => {
+		const seen = new Set<string>();
+		const rest = JSON.stringify(lookFor("idle", "#fff"));
+		for (const mood of MOOD_LOOKS) {
+			const json = JSON.stringify(lookFor(mood, "#fff"));
+			if (mood !== "pondering") expect(json).not.toBe(rest);
+			expect(seen.has(json)).toBe(false);
+			seen.add(json);
+		}
+	});
+	test("wink closes only the right eye", () => {
+		expect(lookFor("wink", "#fff").shapes).toEqual(["rect", "arc"]);
+	});
+	test("looks stay within sane ranges", () => {
+		for (const state of [...MOOD_LOOKS, "squint"] as const) {
+			const look = lookFor(state, "#fff");
+			expect(look.open).toBeGreaterThan(0.3);
+			expect(look.open).toBeLessThanOrEqual(1);
+			expect(Math.abs(look.gaze[0])).toBeLessThanOrEqual(0.2);
+			expect(Math.abs(look.gaze[1])).toBeLessThanOrEqual(0.2);
+		}
 	});
 });

@@ -107,10 +107,16 @@ pub struct Point {
     pub y: f64,
 }
 
+/// When the pill hides for a fullscreen app (SPEC §4): only one on its own monitor (default),
+/// one on any monitor, or never. Anything else reads as the first.
+pub const HIDE_ON_FULLSCREEN: [&str; 3] = ["screen", "any", "never"];
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Eyes {
     pub hidden: bool,
+    /// One of `HIDE_ON_FULLSCREEN`: which fullscreen apps hide the pill.
+    pub hide_on_fullscreen: String,
     /// "small" | "medium" | "large"; anything else reads as small.
     pub size: String,
     /// Pill positions (physical px, top-left) keyed by monitor-layout signature.
@@ -119,10 +125,20 @@ pub struct Eyes {
     pub extra: Extra,
 }
 
+impl Eyes {
+    /// Values the app knows; anything else reads as the default.
+    pub fn normalize(&mut self) {
+        if !HIDE_ON_FULLSCREEN.contains(&self.hide_on_fullscreen.as_str()) {
+            self.hide_on_fullscreen = HIDE_ON_FULLSCREEN[0].into();
+        }
+    }
+}
+
 impl Default for Eyes {
     fn default() -> Self {
         Self {
             hidden: false,
+            hide_on_fullscreen: HIDE_ON_FULLSCREEN[0].into(),
             size: "small".into(),
             positions: BTreeMap::new(),
             extra: Extra::new(),
@@ -376,6 +392,7 @@ impl Settings {
     /// action hotkeys, and voice choices the app knows.
     pub fn normalize(&mut self) {
         self.voice.normalize();
+        self.eyes.normalize();
         let defaults = default_actions();
         self.actions.truncate(5);
         let have = self.actions.len();
@@ -629,7 +646,7 @@ mod tests {
         assert_eq!(value["hotkeys"]["actions"][4], "Ctrl+Alt+5");
         assert_eq!(
             value["eyes"],
-            json!({ "hidden": false, "size": "small", "positions": {} })
+            json!({ "hidden": false, "hideOnFullscreen": "screen", "size": "small", "positions": {} })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);
         assert_eq!(value["voice"]["listeningPaused"], false);
@@ -696,6 +713,23 @@ mod tests {
         assert_eq!(settings.leader_key.as_deref(), Some("F13"));
         let back = serde_json::to_value(&settings).unwrap();
         assert!(back.get("guideFollowsSelection").is_none());
+    }
+
+    #[test]
+    fn fullscreen_hiding_defaults_to_the_pills_own_screen() {
+        assert_eq!(Settings::default().eyes.hide_on_fullscreen, "screen");
+        let old: Settings = serde_json::from_value(json!({ "eyes": { "size": "small" } })).unwrap();
+        assert_eq!(old.eyes.hide_on_fullscreen, "screen");
+        for v in HIDE_ON_FULLSCREEN {
+            let mut s: Settings =
+                serde_json::from_value(json!({ "eyes": { "hideOnFullscreen": v } })).unwrap();
+            s.normalize();
+            assert_eq!(s.eyes.hide_on_fullscreen, v);
+        }
+        let mut s: Settings =
+            serde_json::from_value(json!({ "eyes": { "hideOnFullscreen": "sometimes" } })).unwrap();
+        s.normalize();
+        assert_eq!(s.eyes.hide_on_fullscreen, "screen");
     }
 
     #[test]

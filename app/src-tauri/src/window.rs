@@ -731,6 +731,12 @@ pub fn set_shape(
     Ok(layout)
 }
 
+/// The pill's centre on screen, physical px; None until it is placed.
+pub fn pill_centre(app: &AppHandle) -> Option<(f64, f64)> {
+    let anchor = app.state::<WindowState>().view().anchor?;
+    Some((anchor.x + anchor.w / 2.0, anchor.y + anchor.h / 2.0))
+}
+
 /// Which way things grow right now.
 pub fn layout(app: &AppHandle) -> Option<Layout> {
     app.state::<WindowState>().view().layout
@@ -1023,6 +1029,8 @@ fn settle_pill(app: &AppHandle) {
         emit_layout(app, next);
     }
     save_position(app, &all, anchor);
+    // On another monitor now, a fullscreen app may hide it, or stop hiding it.
+    crate::fullscreen::refresh(app);
 }
 
 fn emit_bring(app: &AppHandle, payload: serde_json::Value) {

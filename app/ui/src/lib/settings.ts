@@ -34,7 +34,13 @@ export interface Settings {
 	actions: ActionSpec[];
 	hotkeys: Hotkeys;
 	leaderKey: string | null;
-	eyes: { hidden: boolean; size: EyeSize; positions: Record<string, { x: number; y: number }> };
+	eyes: {
+		hidden: boolean;
+		/** Which fullscreen apps hide the pill: only one on its own monitor (default), any, or never. */
+		hideOnFullscreen: "screen" | "any" | "never";
+		size: EyeSize;
+		positions: Record<string, { x: number; y: number }>;
+	};
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";
 		tts: "os" | "supertonic";

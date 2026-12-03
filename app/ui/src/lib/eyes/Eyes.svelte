@@ -34,6 +34,7 @@
 	const uid = $props.id();
 	const look = $derived(lookFor(expression, tint));
 	// The caret glance only adds to the resting face, not to a state with its own pose.
+	const shapeOf = (side: number) => look.shapes?.[side] ?? look.shape;
 	const aim = $derived(expression === "idle" || expression === "squint" ? gaze : ([0, 0] as const));
 	const box = $derived((eyeSize * 108) / 68);
 	const width = $derived(spacing + box);
@@ -349,8 +350,7 @@
 									</filter>
 								</defs>
 
-								{@const shape = look.shapes?.[side] ?? look.shape}
-								{#if shape === "rect"}
+								{#if shapeOf(side) === "rect"}
 									<g class="shape" in:morph out:morph={{ out: true }}>
 										{#if look.ring}
 											<rect x="13" y={bodyY - 7} width="82" height={bodyH + 14} rx="25" fill="none" style:stroke={look.colour} stroke-width="2" opacity="0.35" />
@@ -364,13 +364,13 @@
 											<path d="M 90 64 Q 96 76 88 82 Q 84 72 90 64 Z" fill="#7FD4FF" opacity="0.9" />
 										{/if}
 									</g>
-								{:else if shape === "arc"}
+								{:else if shapeOf(side) === "arc"}
 									<g class="shape" in:morph out:morph={{ out: true }}>
 										<path d={filledArc(C, 68, 74, 46, 30)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.95" />
 										<path d={filledArc(C, 68, 74, 46, 30)} fill="url(#{uid}-fill-{side})" />
 										<path d={filledArc(C - 6, 58, 30, 14, 6)} fill="#fff" opacity="0.6" />
 									</g>
-								{:else if shape === "heart"}
+								{:else if shapeOf(side) === "heart"}
 									<g class="shape" in:morph out:morph={{ out: true }}>
 										<path d={heartPath(C, 56, 62)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.9" />
 										<path d={heartPath(C, 56, 62)} fill="url(#{uid}-fill-{side})" />

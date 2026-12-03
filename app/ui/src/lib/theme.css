@@ -14,11 +14,11 @@
 	--error: #ff8b82;
 	--focus: #5ef6f0;
 	/* Set by the theme (appearance.ts); these are Midnight's values. */
-	--on-accent: var(--on-accent);
+	--on-accent: #041314;
 	--ink: 255 255 255;
 	--surface-rgb: 14 16 21;
-	--code-bg: var(--code-bg);
-	--menu: var(--menu);
+	--code-bg: rgb(0 0 0 / 0.32);
+	--menu: #151820;
 	--field: #121419;
 	--nav: #08090c;
 	--side: #0a0b0f;

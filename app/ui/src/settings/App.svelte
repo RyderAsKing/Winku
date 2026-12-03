@@ -92,6 +92,7 @@
 	let searchKeyDraft = $state("");
 	let newApp = $state("");
 	let confirmForget = $state(false);
+	let confirmReset: "page" | "all" | null = $state(null);
 	let forgetResult: string | null = $state(null);
 	let altGr = $state<AltGrReport | null>(null);
 	let tasks: TaskInfo[] = $state([]);
@@ -832,7 +833,23 @@
 		return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString([], { weekday: "short" })} ${time}`;
 	}
 
+	async function resetSettings(scope: string) {
+		confirmReset = null;
+		clearTimeout(saveTimer); // a pending edit must not undo the reset
+		settings = await shell.settingsReset(scope);
+	}
+
+	async function resetPillPosition() {
+		clearTimeout(saveTimer);
+		// Take the cleared positions, so a later save can't write the old ones back.
+		settings = await shell.pillResetPosition();
+	}
+
+	/** Pages the shell can reset (settings::RESET_SCOPES); others show no Reset group. */
+	const RESET_PAGES = ["model", "conversation", "tools", "speech", "memory", "actions", "keys", "eyes", "app"];
+
 	function go(id: string) {
+		confirmReset = null;
 		page = id;
 		history.replaceState(null, "", `#${id}`);
 		content?.scrollTo(0, 0);
@@ -1594,6 +1611,10 @@
 						<div class="label"><span class="title">Hide the eyes</span><span class="desc">A tray icon appears while they're hidden.</span></div>
 						<Switch label="Hide the eyes" checked={settings.eyes.hidden} onchange={(v) => save({ eyes: { ...settings!.eyes, hidden: v } })} />
 					</div>
+					<div class="row">
+						<div class="label"><span class="title">Pill position</span><span class="desc">Move the pill back to where it starts on a fresh install.</span></div>
+						<button type="button" class="btn" onclick={resetPillPosition}>Reset pill position</button>
+					</div>
 				</div>
 				<h3>Auto-collapse</h3>
 				<div class="group">
@@ -1672,6 +1693,37 @@
 							<button type="button" class="btn" onclick={() => shell.openExternal("https://github.com/RyderAsKing/Winku/issues/new/choose")}>Report a problem</button>
 						</div>
 					</div>
+				</div>
+			{/if}
+			{#if RESET_PAGES.includes(page)}
+				<h3>Reset</h3>
+				<div class="group">
+					<div class="row" class:confirm={confirmReset === "page"}>
+						{#if confirmReset === "page"}
+							<div class="label"><span class="title bad">Reset this page?</span><span class="desc">Everything on this page goes back to its default.</span></div>
+							<div class="inline end">
+								<button type="button" class="btn" onclick={() => (confirmReset = null)}>Cancel</button>
+								<button type="button" class="btn danger" onclick={() => resetSettings(page)}>Yes</button>
+							</div>
+						{:else}
+							<div class="label"><span class="title">Reset this page</span><span class="desc">Put the settings on this page back to their defaults.</span></div>
+							<button type="button" class="btn" onclick={() => (confirmReset = "page")}>Reset this page</button>
+						{/if}
+					</div>
+					{#if page === "app"}
+						<div class="row" class:confirm={confirmReset === "all"}>
+							{#if confirmReset === "all"}
+								<div class="label"><span class="title bad">Reset all settings?</span><span class="desc">Kept: your keys, provider and models, memory, History, voice models and scheduled tasks. Everything else goes back to its default.</span></div>
+								<div class="inline end">
+									<button type="button" class="btn" onclick={() => (confirmReset = null)}>Cancel</button>
+									<button type="button" class="btn danger" onclick={() => resetSettings("all")}>Yes</button>
+								</div>
+							{:else}
+								<div class="label"><span class="title">Reset all settings</span><span class="desc">Keeps your keys, provider and models, memory, History, voice models and scheduled tasks.</span></div>
+								<button type="button" class="btn" onclick={() => (confirmReset = "all")}>Reset all settings</button>
+							{/if}
+						</div>
+					{/if}
 				</div>
 			{/if}
 		{/if}

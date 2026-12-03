@@ -8,6 +8,7 @@
 	import { cubicOut } from "svelte/easing";
 	import { Tween } from "svelte/motion";
 	import type { Motion } from "../settings.ts";
+	import { glanceFrames, holdIfSmall, saccadeFrames } from "./gaze.ts";
 	import { lookFor, type EyeState } from "./look.ts";
 
 	interface Props {
@@ -34,9 +35,11 @@
 		microScale?: number;
 		/** Show the hover pose with no transition (Battery saver). */
 		hoverStill?: boolean;
+		/** The pointer follow jumped (saccades on), in eye-size units: the controller may blink. */
+		onsaccade?: (from: [number, number], to: [number, number]) => void;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], gaze = [0, 0], motion, microScale = 1, hoverStill = false }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], gaze = [0, 0], motion, microScale = 1, hoverStill = false, onsaccade }: Props = $props();
 
 	const uid = $props.id();
 	const look = $derived(lookFor(expression, tint, motion?.hover.intensity ?? 1));
@@ -49,6 +52,45 @@
 	// Follow the pointer: range scales how far the eyes turn, ease how fast they get there.
 	const followK = $derived(motion?.pointer.intensity ?? 1);
 	const easeMs = $derived(240 / (motion?.pointer.speed ?? 1));
+	// Saccades: the pointer follow jumps (one animation per change) instead of easing. Without them
+	// the smooth ease applies. The moving highlight drifts against the gaze on the same timing.
+	const saccadeOn = $derived(motion?.saccade.on ?? false);
+	const saccadeSpeed = $derived(motion?.saccade.speed ?? 1);
+	const highlightK = $derived(motion?.highlight.on ? motion.highlight.intensity : 0);
+	const hlMs = $derived(saccadeOn ? 120 / saccadeSpeed : easeMs);
+	// The gaze on show: a change too small to matter is ignored while saccades are on (a fixation).
+	let shown: [number, number] = $state([0, 0]);
+	$effect(() => {
+		const next: [number, number] = [follow[0] * followK, follow[1] * followK];
+		const on = saccadeOn;
+		untrack(() => {
+			shown = on ? holdIfSmall(shown, next) : [next[0], next[1]];
+		});
+	});
+	let gazer: HTMLElement | undefined = $state();
+	let lastShown: [number, number] = [0, 0];
+	$effect(() => {
+		const to: [number, number] = [shown[0], shown[1]];
+		untrack(() => {
+			let from = lastShown;
+			lastShown = to;
+			const el = gazer;
+			if (!el || !saccadeOn || reduceMotion) return;
+			// A jump during a jump starts from where the eyes are now.
+			const running = el.getAnimations().find((a) => a.id === "saccade");
+			if (running) {
+				const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+				from = [m.m41 / eyeSize, m.m42 / eyeSize];
+				running.cancel();
+			}
+			onsaccade?.(from, to);
+			const f = saccadeFrames(from, to, eyeSize, saccadeSpeed);
+			el.animate(f.keyframes, { id: "saccade", duration: f.duration });
+		});
+	});
+	// The shine drifts against the gaze (pointer and caret): about a third of its travel, in the
+	// eye's 68-unit body.
+	const shine = $derived(`translate(${(-(shown[0] + aim[0]) * 68 * 0.35 * highlightK).toFixed(2)}px, ${(-(shown[1] + aim[1]) * 68 * 0.35 * highlightK).toFixed(2)}px)`);
 	// A micro-emotion face scales its tilt and gaze; moods and states keep theirs.
 	const faceK = $derived((expression === "curious" || expression === "squint") && microScale !== 1 ? microScale : 1);
 	const shapeOf = (side: number) => look.shapes?.[side] ?? look.shape;
@@ -189,13 +231,15 @@
 		for (const el of targets) el?.animate(keyframes, { duration, easing: "ease-in-out" });
 	}
 
-	export function blink() {
-		play(blinkers, [{ transform: "scaleY(1)" }, { transform: "scaleY(0.08)", offset: 0.45 }, { transform: "scaleY(1)" }], blinkMs);
+	/** A blink: closes faster than it opens, and the eye widens a hair as it closes. `half` stops part-way. */
+	export function blink(kind: "full" | "half" = "full") {
+		if (kind === "half") play(blinkers, [{ transform: "scale(1, 1)" }, { transform: "scale(1.02, 0.5)", offset: 0.35 }, { transform: "scale(1, 1)" }], blinkMs * 0.9);
+		else play(blinkers, [{ transform: "scale(1, 1)" }, { transform: "scale(1.04, 0.08)", offset: 0.3 }, { transform: "scale(1, 1)" }], blinkMs);
 	}
 
 	/** Two quick blinks: an idle micro-emotion. */
-	export function doubleBlink() {
-		const shut = `scaleY(${Math.max(0, 1 - 0.92 * microK)})`;
+	export function doubleBlink(natural = false) {
+		const shut = natural ? "scale(1.04, 0.08)" : `scaleY(${Math.max(0, 1 - 0.92 * microK)})`;
 		play(
 			blinkers,
 			[
@@ -297,6 +341,12 @@
 	export function glance() {
 		const dx = (Math.random() < 0.5 ? -1 : 1) * eyeSize * 0.16 * glanceK;
 		const dy = eyeSize * (Math.random() * 0.1 - 0.05) * glanceK;
+		if (saccadeOn && !reduceMotion) {
+			// The same jump out and back as the gaze makes.
+			const f = glanceFrames([dx / eyeSize, dy / eyeSize], eyeSize, saccadeSpeed);
+			glancer?.animate(f.keyframes, { duration: f.duration });
+			return;
+		}
 		play(
 			[glancer],
 			[
@@ -320,15 +370,21 @@
 	style:--c={look.colour}
 	style:--slow="{SLOW_MS}ms"
 	style:--ease="{easeMs}ms"
+	style:--hl="{hlMs}ms"
 	role="img"
 	aria-label={label}
 >
 	<div
 		class="pair"
 		bind:this={pair}
-		style:transform="rotate({look.tilt * faceK}deg) translate({(look.gaze[0] * faceK + aim[0]) * eyeSize}px, {(look.gaze[1] * faceK + aim[1]) * eyeSize}px)"
+		style:transform="rotate({look.tilt * faceK}deg) translate({look.gaze[0] * faceK * eyeSize}px, {look.gaze[1] * faceK * eyeSize}px)"
 	>
-		<div class="follow" style:translate="{follow[0] * followK * eyeSize}px {follow[1] * followK * eyeSize}px">
+		<div
+			class="follow"
+			class:ease={!saccadeOn}
+			bind:this={gazer}
+			style:transform="translate({shown[0] * eyeSize}px, {shown[1] * eyeSize}px)"
+		>
 			<div class="glancer" bind:this={glancer}>
 				{#each [0, 1] as side}
 					<div
@@ -376,8 +432,10 @@
 										<rect x="20" y={bodyY} width="68" height={bodyH} rx="21" style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity={look.glow} />
 										<rect x="20" y={bodyY} width="68" height={bodyH} rx="21" fill="url(#{uid}-fill-{side})" />
 										<rect x="26" y={bodyY + 5} width="56" height={bodyH * 0.46} rx="14" fill="url(#{uid}-sheen-{side})" opacity="0.65" />
-										<ellipse cx={C - 12} cy={bodyY + 18} rx="14" ry="10" fill="#fff" opacity="0.82" />
-										<circle cx={C + 12} cy={bodyY + 24} r="3.2" fill="#fff" opacity="0.95" />
+										<g class="shine" style:transform={shine}>
+											<ellipse cx={C - 12} cy={bodyY + 18} rx="14" ry="10" fill="#fff" opacity="0.82" />
+											<circle cx={C + 12} cy={bodyY + 24} r="3.2" fill="#fff" opacity="0.95" />
+										</g>
 										{#if look.tear && side === 1}
 											<path d="M 90 64 Q 96 76 88 82 Q 84 72 90 64 Z" fill="#7FD4FF" opacity="0.9" />
 										{/if}
@@ -392,8 +450,10 @@
 									<g class="shape" in:morph out:morph={{ out: true }}>
 										<path d={heartPath(C, 56, 62)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.9" />
 										<path d={heartPath(C, 56, 62)} fill="url(#{uid}-fill-{side})" />
-										<ellipse cx={C - 13} cy="44" rx="9" ry="6.5" fill="#fff" opacity="0.88" />
-										<circle cx={C + 12} cy="49" r="2.8" fill="#fff" opacity="0.95" />
+										<g class="shine" style:transform={shine}>
+											<ellipse cx={C - 13} cy="44" rx="9" ry="6.5" fill="#fff" opacity="0.88" />
+											<circle cx={C + 12} cy="49" r="2.8" fill="#fff" opacity="0.95" />
+										</g>
 									</g>
 								{:else}
 									<g class="shape" in:morph out:morph={{ out: true }}>
@@ -427,12 +487,19 @@
 		inset: 0;
 		transform-origin: 50% 55%;
 	}
-	/* Following the pointer: eased, so the pointer's jumps between reports don't show. */
-	.follow {
-		transition: translate var(--ease, 240ms) cubic-bezier(0.2, 0.8, 0.2, 1);
-	}
 	.pair {
 		transition: transform 260ms ease;
+	}
+	/* Following the pointer: eased without saccades, so the pointer's jumps between reports don't
+	   show; with them each change is one jump animation. */
+	.follow.ease {
+		transition: transform var(--ease, 240ms) cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	.shine {
+		transition: transform var(--hl, 260ms) cubic-bezier(0.1, 0.7, 0.3, 1);
+	}
+	.still .shine {
+		transition: none;
 	}
 	.eye {
 		position: absolute;

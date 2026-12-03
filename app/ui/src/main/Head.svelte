@@ -275,6 +275,7 @@
 			motion={app.eyes.motion}
 			microScale={app.eyes.microScale}
 			hoverStill={app.eyes.hoverStill}
+			onsaccade={(from, to) => app.eyes.saccaded(from, to)}
 		/>
 		{#if (app.updateReady || waiting > 0) && !open}
 			<span class="badges">

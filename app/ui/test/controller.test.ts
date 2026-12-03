@@ -54,42 +54,133 @@ function make(m: Motion) {
 	return { c, calls };
 }
 
-/** The idle timer: the one with a 5-12 s delay (scaled by frequency). */
+/** Timers in a delay range. With Math.random() at 0.5 a blink gap is 5000 ms and a glance gap 8500 ms (÷ frequency). */
 const idle = (lo: number, hi: number) => timers.filter((t) => t.ms >= lo && t.ms <= hi);
+
+function withRandom<T>(value: number | (() => number), fn: () => T): T {
+	const real = Math.random;
+	Math.random = typeof value === "number" ? () => value : value;
+	try {
+		return fn();
+	} finally {
+		Math.random = real;
+	}
+}
 
 describe("idle blink and glance", () => {
 	test("both off schedules nothing", () => {
 		make(motion({ blink: { on: false }, glance: { on: false } }));
 		expect(idle(0, 20_000)).toHaveLength(0);
 	});
-	test("only blinks when glance is off, only glances when blink is off", () => {
-		for (const [off, want] of [["glance", "blink"], ["blink", "glance"]] as const) {
+	test("each has its own timer: blink only, glance only, or both", () => {
+		withRandom(0.5, () => {
+			make(motion({ glance: { on: false } }));
+			expect(idle(0, 20_000).map((t) => t.ms)).toEqual([5000]);
 			timers = [];
-			const { calls } = make(motion({ [off]: { on: false } }));
-			for (let i = 0; i < 5; i++) {
-				const t = idle(0, 20_000).at(-1);
-				expect(t).toBeDefined();
-				t?.fn();
-			}
-			expect(calls.length).toBeGreaterThan(0);
-			expect(new Set(calls)).toEqual(new Set([want]));
-		}
+			make(motion({ blink: { on: false } }));
+			expect(idle(0, 20_000).map((t) => t.ms)).toEqual([8500]);
+			timers = [];
+			make(motion());
+			expect(idle(0, 20_000).map((t) => t.ms).sort((a, b) => a - b)).toEqual([5000, 8500]);
+		});
 	});
-	test("the interval divides by the frequency", () => {
-		make(motion({ blink: { on: true, frequency: 2 }, glance: { on: false } }));
-		const t = idle(0, 20_000)[0];
-		expect(t?.ms).toBeGreaterThanOrEqual(2500);
-		expect(t?.ms).toBeLessThanOrEqual(6000);
+	test("firing plays only its own move", () => {
+		withRandom(0.5, () => {
+			const { calls } = make(motion());
+			idle(4000, 6000)[0]?.fn();
+			expect(calls).toEqual(["blink"]);
+			idle(8000, 9000)[0]?.fn();
+			expect(calls).toEqual(["blink", "glance"]);
+		});
+	});
+	test("each interval divides by its own frequency", () => {
+		withRandom(0.5, () => {
+			make(motion({ blink: { on: true, frequency: 2 }, glance: { on: true, frequency: 0.5 } }));
+			expect(idle(0, 30_000).map((t) => t.ms).sort((a, b) => a - b)).toEqual([2500, 17_000]);
+		});
+	});
+	test("blink gaps are uneven: short ones and rare long ones", () => {
+		const short = withRandom(0.1, () => {
+			make(motion({ glance: { on: false } }));
+			return idle(0, 20_000)[0]?.ms ?? 0;
+		});
+		expect(short).toBeGreaterThanOrEqual(3000);
+		expect(short).toBeLessThanOrEqual(7000);
 		timers = [];
-		make(motion({ blink: { on: true, frequency: 0.25 }, glance: { on: false } }));
-		const slow = idle(0, 60_000)[0];
-		expect(slow?.ms).toBeGreaterThanOrEqual(20_000);
+		const long = withRandom(0.95, () => {
+			make(motion({ glance: { on: false } }));
+			return idle(0, 20_000)[0]?.ms ?? 0;
+		});
+		expect(long).toBeGreaterThanOrEqual(8000);
+	});
+	test("some blinks are double or half", () => {
+		const seen = new Set<string>();
+		for (const [r, want] of [[0.05, "double"], [0.15, "blink"], [0.5, "blink"]] as const) {
+			timers = [];
+			const kinds: string[] = [];
+			const c = new EyeController();
+			c.attach({
+				blink: (k) => kinds.push(`blink:${k}`),
+				glance() {},
+				noted() {},
+				yawn() {},
+				wipe() {},
+				doubleBlink: (n) => kinds.push(`double:${n}`),
+				centre: () => ({ x: 0, y: 0, size: 30 }),
+			});
+			withRandom(r, () => {
+				c.configure({ effects: "lively", hidden: false, motion: motion({ glance: { on: false } }) });
+				idle(0, 20_000)[0]?.fn();
+			});
+			seen.add(kinds[0] ?? "none");
+			expect(kinds[0]?.startsWith(want === "double" ? "double" : "blink")).toBe(true);
+		}
+		expect(seen.has("blink:half")).toBe(true);
+		expect(seen.has("double:true")).toBe(true);
 	});
 	test("reduce motion stops it", () => {
 		const { c } = make(motion());
 		c.reduceMotion = true;
 		c.configure({ effects: "lively", hidden: false, motion: motion() });
 		expect(idle(0, 20_000)).toHaveLength(0);
+	});
+});
+
+describe("blink after a big saccade", () => {
+	const jump = (m: Motion, r: number) => {
+		const calls: string[] = [];
+		const c = new EyeController();
+		c.attach({
+			blink: () => calls.push("blink"),
+			glance() {},
+			noted() {},
+			yawn() {},
+			wipe() {},
+			doubleBlink: () => calls.push("double"),
+			centre: () => ({ x: 0, y: 0, size: 30 }),
+		});
+		c.configure({ effects: "lively", hidden: false, motion: m });
+		timers = [];
+		withRandom(r, () => c.saccaded([0, 0], [0.2, 0])); // far: a big jump from centre
+		const t = timers.find((x) => x.ms === 60);
+		withRandom(0.5, () => t?.fn());
+		return { calls, scheduled: t !== undefined };
+	};
+	test("sometimes (30%), a moment after the jump", () => {
+		expect(jump(motion(), 0.1)).toEqual({ calls: ["blink"], scheduled: true });
+		expect(jump(motion(), 0.5).scheduled).toBe(false);
+	});
+	test("needs saccades and blinks on", () => {
+		expect(jump(motion({ saccade: { on: false } }), 0.1).scheduled).toBe(false);
+		expect(jump(motion({ blink: { on: false } }), 0.1).scheduled).toBe(false);
+	});
+	test("a small move does not", () => {
+		const c = new EyeController();
+		c.attach({ blink() {}, glance() {}, noted() {}, yawn() {}, wipe() {}, doubleBlink() {}, centre: () => ({ x: 0, y: 0, size: 30 }) });
+		c.configure({ effects: "lively", hidden: false, motion: motion() });
+		timers = [];
+		withRandom(0.1, () => c.saccaded([0, 0], [0.004, 0]));
+		expect(timers.some((x) => x.ms === 60)).toBe(false);
 	});
 });
 

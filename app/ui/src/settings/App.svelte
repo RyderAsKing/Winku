@@ -423,10 +423,12 @@
 	type TuneField = "intensity" | "speed" | "frequency";
 	const RANGES: Record<TuneField, [number, number]> = { intensity: [0, 2], speed: [0.5, 2], frequency: [0.25, 3] };
 	const MOTION_ROWS: { key: MotionName; title: string; desc: string; controls: { field: TuneField; label: string }[] }[] = [
-		{ key: "blink", title: "Blink", desc: "A quick blink now and then.", controls: [{ field: "frequency", label: "How often" }, { field: "speed", label: "Speed" }] },
+		{ key: "blink", title: "Blink", desc: "Natural blinks: uneven gaps, now and then a double or half blink, and one after a big look.", controls: [{ field: "frequency", label: "How often" }, { field: "speed", label: "Speed" }] },
 		{ key: "glance", title: "Glance", desc: "The eyes dart to one side and back.", controls: [{ field: "frequency", label: "How often" }, { field: "intensity", label: "Distance" }] },
 		{ key: "micro", title: "Micro-faces", desc: "About once a minute a small face: a curious tilt, a squint or a double blink.", controls: [{ field: "frequency", label: "How often" }, { field: "intensity", label: "Size" }] },
 		{ key: "pointer", title: "Follow the pointer", desc: "The eyes look toward your mouse.", controls: [{ field: "intensity", label: "Range" }, { field: "speed", label: "Ease" }] },
+		{ key: "saccade", title: "Saccades", desc: "The eyes jump to where they look, with a tiny overshoot, instead of sliding.", controls: [{ field: "speed", label: "Speed" }] },
+		{ key: "highlight", title: "Moving highlight", desc: "The shine on each eye drifts a little against the gaze, for depth.", controls: [{ field: "intensity", label: "Strength" }] },
 		{ key: "hover", title: "Hover", desc: "The eyes brighten and a soft ripple spreads when the pointer rests on the pill.", controls: [{ field: "intensity", label: "Strength" }] },
 		{ key: "caret", title: "Glance at the caret", desc: "Windows only. A quick look at the text box in the app you type in.", controls: [{ field: "speed", label: "Hold" }] },
 	];

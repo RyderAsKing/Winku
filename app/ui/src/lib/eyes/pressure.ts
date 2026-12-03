@@ -5,8 +5,9 @@
 //   sample(x, y, now)  a pointer position (px) at `now` (ms); the shell sends them at most 20 a second
 //   advance(now)       moves the level on to `now`: drains it and says when to let off a puff
 
-/** Pointer speed, px/s, above which movement builds pressure (÷ sensitivity). */
-export const BASE_SPEED = 900;
+/** Pointer speed, px/s, above which movement builds pressure (÷ sensitivity): only a very fast
+ * shake counts, not a quick reach for a button. */
+export const BASE_SPEED = 2600;
 /** Samples closer together than this, s, are skipped (a browser reports far more often than the shell). */
 export const MIN_DT_S = 0.03;
 /** A gap longer than this, s, is a pause: the speed across it means nothing. */

@@ -327,14 +327,14 @@ describe("confusion", () => {
 		c.configure({ effects, hidden: false, motion: m });
 		return { c, calls };
 	}
-	/** A shake at 20 Hz, swings of 150 px reversing every other sample; returns the end time. */
+	/** A very fast shake at 20 Hz, swings of 300 px reversing every other sample; returns the end time. */
 	function shake(c: InstanceType<typeof EyeController>, from: number, swings: number) {
 		let t = from;
 		let x = 500;
 		c.pointerAt({ x, y: 300 }, t);
 		for (let i = 0; i < swings; i++) {
 			t += 50;
-			x += (Math.floor(i / 2) % 2 ? -1 : 1) * 150;
+			x += (Math.floor(i / 2) % 2 ? -1 : 1) * 300;
 			c.pointerAt({ x, y: 300 }, t);
 		}
 		return t;
@@ -349,6 +349,24 @@ describe("confusion", () => {
 		shake(c, t, 16);
 		expect(c.pressure).toBeGreaterThan(0.15);
 		expect(c.state).toBe("strained");
+	});
+	test("a quick reach across the screen is not a shake", () => {
+		const { c } = make2(motion());
+		let t = 0;
+		for (let i = 0; i < 16; i++) c.pointerAt({ x: (i % 2 ? 1 : 0) * 100, y: 300 }, (t += 50)); // 2000 px/s back and forth
+		expect(c.pressure).toBe(0);
+	});
+	test("held, the eyes blush and shaking builds no pressure; dropped, they rest", () => {
+		const { c } = make2(motion());
+		c.setHeld(true);
+		expect(c.state).toBe("embarrassed");
+		shake(c, 0, 24);
+		expect(c.pressure).toBe(0);
+		c.setHeld(false);
+		expect(c.state).toBe("idle");
+		const { c: off } = make2(motion({ held: { on: false } }));
+		off.setHeld(true);
+		expect(off.state).toBe("idle");
 	});
 	test("when the shaking stops it lets off a puff, then a relieved look, then rest", () => {
 		const { c, calls } = make2(motion());

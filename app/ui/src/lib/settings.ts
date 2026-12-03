@@ -29,7 +29,7 @@ export interface Tune {
 	frequency: number;
 }
 
-export const MOTIONS = ["blink", "glance", "micro", "pointer", "caret", "hover", "saccade", "highlight", "confusion"] as const;
+export const MOTIONS = ["blink", "glance", "micro", "pointer", "caret", "hover", "saccade", "highlight", "confusion", "held"] as const;
 export type MotionName = (typeof MOTIONS)[number];
 export type Motion = Record<MotionName, Tune>;
 

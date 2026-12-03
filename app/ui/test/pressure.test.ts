@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { Pressure, RELEASE_AT, RELEASE_S, STEAM_AT, STILL_MS } from "../src/lib/eyes/pressure.ts";
+import { BASE_SPEED, Pressure, RELEASE_AT, RELEASE_S, STEAM_AT, STILL_MS } from "../src/lib/eyes/pressure.ts";
 
 const DT = 50; // the shell's pointer events: 20 Hz
+/** The speeds below were written for a 900 px/s threshold; they scale with it. */
+const K = BASE_SPEED / 900;
 
 /** Shake the pointer: `swings` moves of `amp` px, one every 50 ms, alternating direction. Returns the end time. */
-function shake(p: Pressure, from: number, swings: number, amp = 150, every = 1) {
+function shake(p: Pressure, from: number, swings: number, amp = 150 * K, every = 1) {
 	let t = from;
 	let x = 500;
 	let dir = 1;
@@ -43,7 +45,7 @@ describe("pressure", () => {
 	test("a fast swipe in one direction adds almost nothing, a shake adds a lot", () => {
 		const swipe = new Pressure();
 		swipe.sample(0, 0, 0);
-		for (let i = 1; i <= 6; i++) swipe.sample(i * 120, 0, i * DT); // 2400 px/s for 0.3 s
+		for (let i = 1; i <= 6; i++) swipe.sample(i * 120 * K, 0, i * DT); // 2.7× the threshold for 0.3 s
 		expect(swipe.level).toBeGreaterThan(0);
 		expect(swipe.level).toBeLessThan(0.15);
 		const shaken = new Pressure();
@@ -53,8 +55,8 @@ describe("pressure", () => {
 	test("a harder shake builds faster than a lighter one", () => {
 		const hard = new Pressure();
 		const light = new Pressure();
-		shake(hard, 0, 5, 200);
-		shake(light, 0, 5, 70);
+		shake(hard, 0, 5, 200 * K);
+		shake(light, 0, 5, 70 * K);
 		expect(hard.level).toBeGreaterThan(light.level);
 	});
 	test("sensitivity scales the speed that counts, and 0 never builds", () => {
@@ -64,7 +66,7 @@ describe("pressure", () => {
 		dull.sensitivity = 0.5;
 		const off = new Pressure();
 		off.sensitivity = 0;
-		for (const p of [keen, dull, off]) shake(p, 0, 12, 60); // 1200 px/s
+		for (const p of [keen, dull, off]) shake(p, 0, 12, 60 * K); // 1.3× the threshold
 		expect(keen.level).toBeGreaterThan(0.2);
 		expect(dull.level).toBe(0);
 		expect(off.level).toBe(0);
@@ -122,7 +124,7 @@ describe("pressure", () => {
 	});
 	test("below the release level it only drains away, no puff", () => {
 		const p = new Pressure();
-		const end = shake(p, 0, 3, 120, 1);
+		const end = shake(p, 0, 3, 120 * K, 1);
 		p.advance(end);
 		expect(p.level).toBeGreaterThan(0);
 		expect(p.level).toBeLessThan(RELEASE_AT);

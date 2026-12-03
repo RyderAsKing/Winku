@@ -879,6 +879,8 @@ pub fn start_drag(app: &AppHandle) -> Result<(), String> {
     if state.dragging.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
+    // The eyes blush while they are held (the Held motion).
+    emit_held(app, true);
     // A running bring glide sees `dragging` and stops; the drag decides where the pill rests.
     state.view().brought = None;
     // The pill sits in one corner of the window. Track that corner, so the pill stays under the
@@ -964,10 +966,12 @@ pub fn start_drag(app: &AppHandle) -> Result<(), String> {
                 .state::<WindowState>()
                 .dragging
                 .store(false, Ordering::SeqCst);
+            emit_held(&handle, false);
             settle_pill(&handle);
         };
         if app.run_on_main_thread(finish).is_err() {
             state.dragging.store(false, Ordering::SeqCst);
+            emit_held(&app, false);
         }
     });
     Ok(())
@@ -1059,6 +1063,14 @@ fn settle_pill(app: &AppHandle) {
         emit_layout(app, next);
     }
     save_position(app, &all, anchor);
+}
+
+fn emit_held(app: &AppHandle, active: bool) {
+    let _ = app.emit_to(
+        MAIN,
+        "ui",
+        serde_json::json!({ "kind": "held", "active": active }),
+    );
 }
 
 fn emit_bring(app: &AppHandle, payload: serde_json::Value) {

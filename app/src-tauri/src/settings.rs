@@ -189,10 +189,11 @@ pub struct Motion {
     pub saccade: Tune,
     pub highlight: Tune,
     pub confusion: Tune,
+    pub held: Tune,
 }
 
 impl Motion {
-    fn tunes_mut(&mut self) -> [&mut Tune; 9] {
+    fn tunes_mut(&mut self) -> [&mut Tune; 10] {
         [
             &mut self.blink,
             &mut self.glance,
@@ -203,6 +204,7 @@ impl Motion {
             &mut self.saccade,
             &mut self.highlight,
             &mut self.confusion,
+            &mut self.held,
         ]
     }
 }
@@ -761,6 +763,7 @@ mod tests {
             "saccade",
             "highlight",
             "confusion",
+            "held",
         ]
         .iter()
         .map(|k| (*k, tune.clone()))

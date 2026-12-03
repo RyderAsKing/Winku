@@ -723,6 +723,9 @@ export class MainState {
 			case "fullscreen":
 				this.eyes.setFullscreen(event.active);
 				break;
+			case "held":
+				this.eyes.setHeld(event.active);
+				break;
 			case "hotkey_hint":
 				this.hotkeyHints = event.show;
 				break;

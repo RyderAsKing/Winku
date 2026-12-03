@@ -194,10 +194,10 @@ describe("blink after a big saccade", () => {
 
 describe("micro-faces", () => {
 	test("off schedules nothing; on schedules 45-75 s divided by frequency", () => {
-		make(motion({ micro: { on: false } }));
+		make(motion({ micro: { on: false }, blink: { on: false }, glance: { on: false } }));
 		expect(timers.filter((t) => t.ms >= 13_000 && t.ms <= 100_000)).toHaveLength(0);
 		timers = [];
-		make(motion({ micro: { on: true, frequency: 3 } }));
+		make(motion({ micro: { on: true, frequency: 3 }, blink: { on: false }, glance: { on: false } }));
 		const t = timers.find((x) => x.ms >= 13_000 && x.ms <= 100_000);
 		expect(t?.ms).toBeGreaterThanOrEqual(15_000);
 		expect(t?.ms).toBeLessThanOrEqual(25_000);

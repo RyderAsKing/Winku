@@ -10,7 +10,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -27,15 +27,12 @@ static SEEN: Mutex<Seen> = Mutex::new(Seen {
     monitor: None,
 });
 
-/// Whether the pill should hide for what was seen, per `eyes.hideOnFullscreen`: `"never"`;
-/// `"any"` monitor; or `"screen"`, only a fullscreen app on the pill's own monitor (a monitor
-/// that isn't known, or a pill not placed yet, counts as the pill's). `pill`: its centre, physical px.
-pub fn hides(policy: &str, seen: Seen, pill: Option<(f64, f64)>) -> bool {
-    if !seen.on || policy == "never" {
+/// Whether the pill should hide for what was seen: only for a fullscreen app on the pill's own
+/// monitor, so a video or game on another monitor leaves it alone (a monitor that isn't known, or
+/// a pill not placed yet, counts as the pill's). `pill`: its centre, physical px.
+pub fn hides(seen: Seen, pill: Option<(f64, f64)>) -> bool {
+    if !seen.on {
         return false;
-    }
-    if policy == "any" {
-        return true;
     }
     match (seen.monitor, pill) {
         (Some(m), Some((x, y))) => {
@@ -84,16 +81,10 @@ fn seen(app: &AppHandle, now: Seen) {
     refresh(app);
 }
 
-/// Decides again whether the pill hides: after a report, a change of the setting, or the pill
-/// moving to another monitor.
+/// Decides again whether the pill hides: after a report, or the pill moving to another monitor.
 pub fn refresh(app: &AppHandle) {
     let now = *SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    let policy = app
-        .state::<crate::settings::Store>()
-        .get()
-        .eyes
-        .hide_on_fullscreen;
-    changed(app, hides(&policy, now, crate::window::pill_centre(app)));
+    changed(app, hides(now, crate::window::pill_centre(app)));
 }
 
 /// Records a change and re-applies the pill's visibility on the main thread.
@@ -141,7 +132,7 @@ mod tests {
     };
 
     #[test]
-    fn by_default_only_a_fullscreen_app_on_the_pills_own_screen_hides_it() {
+    fn only_a_fullscreen_app_on_the_pills_own_screen_hides_it() {
         let left = Bounds {
             left: -1708,
             top: 384,
@@ -154,27 +145,23 @@ mod tests {
         };
         let pill_on_left = Some((-558.0, 480.0));
         let pill_on_main = Some((1700.0, 900.0));
-        assert!(!hides("screen", on_main, pill_on_left));
-        assert!(hides("screen", on_main, pill_on_main));
+        assert!(!hides(on_main, pill_on_left));
+        assert!(hides(on_main, pill_on_main));
         let on_left = Seen {
             on: true,
             monitor: Some(left),
         };
-        assert!(hides("screen", on_left, pill_on_left));
+        assert!(hides(on_left, pill_on_left));
         // Not knowing the monitor or the pill: hide, as before.
         assert!(hides(
-            "screen",
             Seen {
                 on: true,
                 monitor: None
             },
             pill_on_left
         ));
-        assert!(hides("screen", on_main, None));
-        assert!(hides("any", on_main, pill_on_left));
-        assert!(!hides("never", on_main, pill_on_main));
-        assert!(!hides("screen", Seen::default(), pill_on_main));
-        assert!(!hides("any", Seen::default(), pill_on_main));
+        assert!(hides(on_main, None));
+        assert!(!hides(Seen::default(), pill_on_main));
     }
 
     #[test]

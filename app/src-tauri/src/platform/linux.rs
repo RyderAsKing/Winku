@@ -1603,6 +1603,11 @@ fn fullscreen_loop(callback: &dyn Fn(bool)) -> Option<()> {
     }
 }
 
+/// The window's own scale; unknown here, so callers use the monitor's.
+pub fn window_scale(_window: WindowHandle) -> Option<f64> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1652,9 +1657,4 @@ mod tests {
         };
         assert!(region_strips(&[r]).is_empty());
     }
-}
-
-/// The window's own scale; unknown here, so callers use the monitor's.
-pub fn window_scale(_window: WindowHandle) -> Option<f64> {
-    None
 }

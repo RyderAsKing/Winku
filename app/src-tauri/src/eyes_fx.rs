@@ -70,7 +70,11 @@ pub fn wake() {
 fn wait(timeout: Option<Duration>) {
     let guard = GATE.0.lock().unwrap_or_else(|e| e.into_inner());
     match timeout {
-        Some(t) => drop(GATE.1.wait_timeout(guard, t).unwrap_or_else(|e| e.into_inner())),
+        Some(t) => drop(
+            GATE.1
+                .wait_timeout(guard, t)
+                .unwrap_or_else(|e| e.into_inner()),
+        ),
         None => drop(GATE.1.wait(guard).unwrap_or_else(|e| e.into_inner())),
     }
 }

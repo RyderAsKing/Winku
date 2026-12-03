@@ -729,7 +729,8 @@ mod tests {
         let saver: Settings =
             serde_json::from_value(json!({ "eyes": { "effects": "saver" } })).unwrap();
         assert!(!saver.eyes.lively());
-        let hidden: Settings = serde_json::from_value(json!({ "eyes": { "hidden": true } })).unwrap();
+        let hidden: Settings =
+            serde_json::from_value(json!({ "eyes": { "hidden": true } })).unwrap();
         assert!(!hidden.eyes.lively());
     }
 

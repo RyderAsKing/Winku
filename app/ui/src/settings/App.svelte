@@ -427,6 +427,7 @@
 		{ key: "glance", title: "Glance", desc: "The eyes dart to one side and back.", controls: [{ field: "frequency", label: "How often" }, { field: "intensity", label: "Distance" }] },
 		{ key: "micro", title: "Micro-faces", desc: "About once a minute a small face: a curious tilt, a squint or a double blink.", controls: [{ field: "frequency", label: "How often" }, { field: "intensity", label: "Size" }] },
 		{ key: "pointer", title: "Follow the pointer", desc: "The eyes look toward your mouse.", controls: [{ field: "intensity", label: "Range" }, { field: "speed", label: "Ease" }] },
+		{ key: "hover", title: "Hover", desc: "The eyes brighten and a soft ripple spreads when the pointer rests on the pill.", controls: [{ field: "intensity", label: "Strength" }] },
 		{ key: "caret", title: "Glance at the caret", desc: "Windows only. A quick look at the text box in the app you type in.", controls: [{ field: "speed", label: "Hold" }] },
 	];
 

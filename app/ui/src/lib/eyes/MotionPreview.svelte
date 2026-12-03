@@ -33,7 +33,7 @@
 </script>
 
 <div class="preview" role="group" aria-label="Preview" onpointermove={move} onpointerleave={leave}>
-	<div class="pill">
+	<div class="pill" role="presentation" onpointerenter={() => ctrl.hoverEnter()} onpointerleave={() => ctrl.hoverLeave()}>
 		<Eyes
 			bind:this={eyes}
 			expression={ctrl.state}
@@ -46,6 +46,7 @@
 			gaze={ctrl.gaze}
 			motion={ctrl.motion}
 			microScale={ctrl.microScale}
+			hoverStill={ctrl.hoverStill}
 		/>
 	</div>
 	<div class="play">
@@ -53,7 +54,7 @@
 		<button type="button" class="btn" onclick={() => ctrl.playGlance()}>Glance</button>
 		<button type="button" class="btn" onclick={() => ctrl.playMicro()}>Micro-face</button>
 	</div>
-	<p class="hint">{ctrl.reduceMotion ? "Reduced motion is on in your system, so the preview stays still." : "Move the pointer over this box to see the eyes follow it."}</p>
+	<p class="hint">{ctrl.reduceMotion ? "Reduced motion is on in your system, so the preview stays still." : "Move the pointer over this box to see the eyes follow it, and rest it on the pill for the hover look."}</p>
 </div>
 
 <style>

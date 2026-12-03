@@ -64,7 +64,7 @@ export interface Field {
 }
 
 export type DotLoop = "listening" | "thinking" | "speaking" | "drawing";
-export type DotBurst = "happy" | "hearts" | "surprised" | "sad" | "error" | "cleared" | "level" | "calm";
+export type DotBurst = "happy" | "hearts" | "surprised" | "sad" | "error" | "cleared" | "level" | "calm" | "hover";
 
 export function dotLoopFor(state: EyeState): DotLoop | null {
 	return state === "listening" || state === "thinking" || state === "speaking" || state === "drawing" ? state : null;
@@ -79,6 +79,7 @@ export function dotBurstFor(state: EyeState): DotBurst | null {
 		case "sad":
 		case "error":
 		case "cleared":
+		case "hover":
 			return state;
 		default:
 			return null;
@@ -94,6 +95,7 @@ export const BURST_MS: Record<DotBurst, number> = {
 	cleared: 800,
 	level: 760,
 	calm: 900,
+	hover: 1000,
 };
 
 /** A burst's own colour, or null for the eyes' colour. */
@@ -200,6 +202,9 @@ export function burstField(kind: DotBurst, ax: number, ay: number, p: number, f:
 		// Two rings, in pink.
 		case "hearts":
 			return clamp(Math.max(ring(d, p * reach * 0.75, 7), ring(d, Math.max(0, p - 0.22) * reach * 0.75, 6)) * fade * 1.1);
+		// A pointer resting on the pill: one soft ring, fainter than the happy one.
+		case "hover":
+			return clamp(ring(d, p * reach * 0.55, 8) * fade * 0.5 * f.strength);
 		// A start: one quick, tight ring.
 		case "surprised":
 			return clamp(ring(d, p * 70, 4) * fade * 1.2);

@@ -112,6 +112,7 @@
 		if (!start) return;
 		if (Math.hypot(event.screenX - start.x, event.screenY - start.y) > 3) {
 			start = null;
+			app.eyes.hoverLeave();
 			void shell.startDrag(event.pointerType);
 		}
 	}
@@ -233,6 +234,8 @@
 		colour={lookFor(app.eyes.state, app.tint).colour}
 		animate={app.eyes.animate}
 		reduceMotion={app.eyes.reduceMotion}
+		still={app.eyes.hoverStill}
+		hoverStrength={app.eyes.motion.hover.intensity}
 		level={app.talkLevel}
 	/>
 	<button
@@ -242,9 +245,15 @@
 		aria-label={open ? "Close Winku" : "Open Winku"}
 		{onpointerdown}
 		onmousedown={(event) => event.preventDefault()}
-		onpointerenter={wakeEyes}
+		onpointerenter={() => {
+			wakeEyes();
+			app.eyes.hoverEnter();
+		}}
 		{onpointermove}
-		onpointerleave={() => tickle.reset()}
+		onpointerleave={() => {
+			tickle.reset();
+			app.eyes.hoverLeave();
+		}}
 		{onpointerup}
 		{oncontextmenu}
 		onclick={(event) => {
@@ -265,6 +274,7 @@
 			gaze={app.eyes.gaze}
 			motion={app.eyes.motion}
 			microScale={app.eyes.microScale}
+			hoverStill={app.eyes.hoverStill}
 		/>
 		{#if (app.updateReady || waiting > 0) && !open}
 			<span class="badges">

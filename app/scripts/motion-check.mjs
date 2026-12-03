@@ -6,6 +6,7 @@
 //   - the open bar runs no endless loop while idle (blinks are one-off timers);
 //   - while a reply streams the speaking bounce runs, and it stops once the bar is hidden;
 //   - with "reduce motion" nothing loops, even while speaking;
+//   - resting the pointer on the pill shows the hover look, and leaving it leaves nothing running;
 //   - no script draws frames at rest (the dot field behind the face stops when nothing plays).
 // Starts its own Vite server unless BASE_URL is set.
 //
@@ -117,9 +118,26 @@ try {
 			expect(`resting pill blink is not endless${tag}`, !(await running(page)).some((a) => a.endless), null);
 		}
 
+		// Hover: the pointer resting on the pill shows the hover look (a still pose in Battery saver
+		// and with reduced motion), and once it leaves nothing keeps running.
+		const label = () => page.evaluate(() => document.querySelector(".eyes[role=img]")?.getAttribute("aria-label") ?? "");
+		await pill.hover();
+		await page.waitForFunction(() => document.querySelector(".eyes[role=img]")?.getAttribute("aria-label") === "Winku is hover");
+		expect(`hover shows the hover look${tag}`, (await label()) === "Winku is hover", await label());
+		await page.waitForTimeout(1500);
+		expect(`hovering runs no endless loop${tag}`, !(await running(page)).some((a) => a.endless), null);
+		await page.mouse.move(4, 4);
+		await page.waitForFunction(() => document.querySelector(".eyes[role=img]")?.getAttribute("aria-label") !== "Winku is hover");
+		await page.waitForTimeout(1500);
+		anims = await running(page);
+		if (lively) expect(`leaving the hover leaves no endless loop${tag}`, !anims.some((a) => a.endless), anims);
+		else expect(`leaving the hover leaves no animation${tag}`, anims.length === 0, anims);
+		expect(`leaving the hover draws no frames${tag}`, (await frames(page)) === 0, null);
+
 		await pill.click();
 		await page.getByRole("textbox", { name: "Message" }).waitFor();
-		await page.waitForTimeout(800);
+		await page.mouse.move(4, 4); // the click left the pointer on the pill: let its hover ripple end
+		await page.waitForTimeout(1600);
 		anims = await running(page);
 		expect(`idle bar runs no endless loop${tag}`, !anims.some((a) => a.endless), anims);
 		drawn = await frames(page);

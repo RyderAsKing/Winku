@@ -143,3 +143,69 @@ describe("pointer and caret", () => {
 		expect(c.follows).toBe(false);
 	});
 });
+
+describe("hover", () => {
+	const HOVER_MS = 250;
+	test("shows after a short rest, and leaving clears it", () => {
+		const { c } = make(motion());
+		c.hoverEnter();
+		expect(c.state).toBe("idle");
+		timers.find((t) => t.ms === HOVER_MS)?.fn();
+		expect(c.state).toBe("hover");
+		c.hoverLeave();
+		expect(c.state).toBe("idle");
+	});
+	test("leaving before the rest cancels it", () => {
+		const { c } = make(motion());
+		c.hoverEnter();
+		c.hoverLeave();
+		expect(timers.some((t) => t.ms === HOVER_MS)).toBe(false);
+		expect(c.hovering).toBe(false);
+	});
+	test("off means never", () => {
+		const { c } = make(motion({ hover: { on: false } }));
+		c.hoverEnter();
+		expect(timers.some((t) => t.ms === HOVER_MS)).toBe(false);
+		expect(c.state).toBe("idle");
+	});
+	test("switching it off while hovering drops the look", () => {
+		const { c } = make(motion());
+		c.hoverEnter();
+		timers.find((t) => t.ms === HOVER_MS)?.fn();
+		c.configure({ effects: "lively", hidden: false, motion: motion({ hover: { on: false } }) });
+		expect(c.state).toBe("idle");
+	});
+	test("yields to activity, moods and micro-faces, then comes back", () => {
+		const { c } = make(motion());
+		c.hoverEnter();
+		timers.find((t) => t.ms === HOVER_MS)?.fn();
+		c.setActivity("thinking");
+		expect(c.state).toBe("thinking");
+		c.setActivity("speaking");
+		expect(c.state).toBe("speaking");
+		c.setActivity("idle");
+		expect(c.state).toBe("hover");
+		c.playMicro("curious");
+		expect(c.state).toBe("curious");
+		timers.find((t) => t.ms === 1300)?.fn();
+		expect(c.state).toBe("hover");
+	});
+	test("a sleeping pair stays asleep until woken, then shows it", () => {
+		const { c } = make(motion());
+		c.sleeping = true;
+		c.hoverEnter();
+		timers.find((t) => t.ms === HOVER_MS)?.fn();
+		expect(c.state).toBe("sleeping");
+		c.touch();
+		expect(c.state).toBe("hover");
+	});
+	test("Battery saver and reduced motion get a still pose, Lively does not", () => {
+		const lively = make(motion()).c;
+		expect(lively.hoverStill).toBe(false);
+		const saver = new EyeController();
+		saver.configure({ effects: "saver", hidden: false, motion: motion() });
+		expect(saver.hoverStill).toBe(true);
+		lively.reduceMotion = true;
+		expect(lively.hoverStill).toBe(true);
+	});
+});

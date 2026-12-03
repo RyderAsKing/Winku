@@ -64,6 +64,8 @@ const MICRO = ["curious", "squint", "double"] as const;
 const MICRO_MS = { curious: 1300, squint: 900 };
 /** How long the eyes keep looking at the caret, in ms. */
 const CARET_GLANCE_MS = 2500;
+/** The pointer must rest on the pill this long before the hover look. */
+const HOVER_DELAY_MS = 250;
 /** Idle blink or glance every 5-12 s, a micro-emotion every 45-75 s (÷ the motion's frequency). */
 const IDLE_MIN_MS = 5000;
 const IDLE_SPAN_MS = 7000;
@@ -88,7 +90,14 @@ export class EyeController {
 	/** Size multiplier for the micro-emotion face on screen now; 1 for every other look. */
 	microScale = $state(1);
 
-	readonly state: EyeState = $derived(this.sleeping ? "sleeping" : (this.transient ?? this.activity));
+	/** The pointer has rested on the pill; it shows only while idle and awake, and yields to any look. */
+	hovering = $state(false);
+
+	readonly state: EyeState = $derived(
+		this.sleeping ? "sleeping" : (this.transient ?? (this.hovering && this.#motion.hover.on && this.activity === "idle" ? "hover" : this.activity)),
+	);
+	/** The hover pose is shown without transition or ripple: Battery saver, reduced motion. */
+	readonly hoverStill: boolean = $derived(this.reduceMotion || this.#effects === "saver");
 	/** Continuous loops allowed right now. */
 	readonly animate: boolean = $derived(this.barVisible && !this.sleeping && !this.reduceMotion);
 	/** Files are being dragged over Winku. */
@@ -120,6 +129,7 @@ export class EyeController {
 	#gazeTimer: ReturnType<typeof setTimeout> | undefined;
 	#errorTimer: ReturnType<typeof setTimeout> | undefined;
 	#microResetTimer: ReturnType<typeof setTimeout> | undefined;
+	#hoverTimer: ReturnType<typeof setTimeout> | undefined;
 	readonly #hearts = new HeartsGate();
 	#tickles: number[] = [];
 
@@ -173,8 +183,23 @@ export class EyeController {
 			this.#motion = fx.motion;
 			if (!this.lively || !fx.motion.caret.on) this.#resetGaze();
 			if (!fx.motion.micro.on) this.#clearMicro();
+			if (!fx.motion.hover.on) this.hoverLeave();
 			this.#rearm();
 		});
+	}
+
+	/** The pointer came onto the pill: after a short rest the hover look shows, until it leaves. */
+	hoverEnter() {
+		clearTimeout(this.#hoverTimer);
+		if (!this.#motion.hover.on || this.hovering) return;
+		this.#hoverTimer = setTimeout(() => {
+			this.hovering = this.#motion.hover.on;
+		}, HOVER_DELAY_MS);
+	}
+
+	hoverLeave() {
+		clearTimeout(this.#hoverTimer);
+		this.hovering = false;
 	}
 
 	/** A fullscreen app took or gave back focus (the shell hides the pill then). */
@@ -346,7 +371,7 @@ export class EyeController {
 
 	/** Stops every timer (a controller made for a preview, not the app's own). */
 	dispose() {
-		for (const t of [this.#transientTimer, this.#sleepTimer, this.#idleTimer, this.#microTimer, this.#gazeTimer, this.#errorTimer, this.#microResetTimer]) clearTimeout(t);
+		for (const t of [this.#transientTimer, this.#sleepTimer, this.#idleTimer, this.#microTimer, this.#gazeTimer, this.#errorTimer, this.#microResetTimer, this.#hoverTimer]) clearTimeout(t);
 	}
 
 	/** Plays a blink or glance once, now (the Settings preview's buttons). */

@@ -22,8 +22,9 @@
 	import type { MainState } from "./state.svelte.ts";
 
 	/** `open`: the bar is showing. `height`: the bar's height, taller than the pill for a long message.
-	 * `width`: the open bar's width, wider while scrolled back through the conversation. */
-	let { app, open, height, width }: { app: MainState; open: boolean; height: number; width: number } = $props();
+	 * `width`: the open bar's width, wider while scrolled back through the conversation.
+	 * `regrow`: snap to `width` with no transition (the bar flipping sides, App.svelte). */
+	let { app, open, height, width, regrow = false }: { app: MainState; open: boolean; height: number; width: number; regrow?: boolean } = $props();
 
 	let eyes: Eyes | undefined = $state();
 	let dots: Dots | undefined = $state();
@@ -191,6 +192,7 @@
 <div
 	class="head"
 	class:open
+	class:regrow
 	class:right={app.layout.alignRight}
 	class:above={app.layout.above}
 	class:tall={height > d.pillH}
@@ -308,6 +310,11 @@
 		transition:
 			width 260ms cubic-bezier(0.22, 1, 0.36, 1),
 			height 120ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	/* After .open, which would otherwise win: the bar flipping sides snaps to the pill's width. */
+	.head.regrow,
+	.head.regrow .body {
+		transition: none;
 	}
 	/* The eyes sit in the anchored corner, in a box the size of the pill: left on the left half of
 	   the screen, right on the right half, and at the bottom when the bar grows upward. */

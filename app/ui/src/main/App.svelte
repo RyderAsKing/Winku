@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The main window: a fixed stage with the pill in one corner (see stage.ts). The pill opens
 	// into the bar in place, and replies show in a bubble under it, or over it low on the screen.
+	import { untrack } from "svelte";
 	import { cubicIn } from "svelte/easing";
 	import { fly } from "svelte/transition";
 	import { ms, pop } from "../lib/motion.ts";
@@ -66,6 +67,23 @@
 			}),
 		),
 	);
+
+	// Near a screen edge the open bar can flip to the pill's other side (a new corner of the
+	// stage). Instead of jumping there, it grows out of the pill again on the new side, as when it
+	// opens, and the bubble pops in again. Reduced motion skips both (no transitions).
+	const corner = $derived(`${app.layout.alignRight}:${app.layout.above}`);
+	let regrow = $state(false);
+	let lastCorner = "";
+	$effect(() => {
+		const now = corner;
+		if (lastCorner && now !== lastCorner && ms(1) && untrack(() => barOpen)) {
+			regrow = true;
+			// Two frames: one drawn at the pill's width with transitions off (Head), then the open
+			// transition grows it.
+			requestAnimationFrame(() => requestAnimationFrame(() => (regrow = false)));
+		}
+		lastCorner = now;
+	});
 
 	// Loops (pulse, bounce) run while anything is showing or happening, not on the idle pill.
 	$effect(() => {
@@ -152,12 +170,13 @@
 		style:--bubble-max="{bubbleMax}px"
 		style:--bar-w="{d.barW}px"
 	>
-		<Head {app} open={barOpen} height={headH} width={barW} />
+		<Head {app} open={barOpen} height={headH} width={regrow ? d.pillW : barW} {regrow} />
 
 		{#if inStrip}
 			<div class="strip" bind:offsetWidth={stripW}><Meta {app} look="pills" /></div>
 		{/if}
 
+		{#key corner}
 		{#if showBubble}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<div
@@ -167,8 +186,8 @@
 				onclick={onBubbleClick}
 				onpointerenter={() => app.holdBubble(true)}
 				onpointerleave={() => app.holdBubble(false)}
-				in:pop={{ y: above ? 10 : -10, duration: 280, delay: open ? 40 : 0 }}
-				out:fly={{ y: above ? 4 : -4, duration: ms(140), easing: cubicIn }}
+				in:pop|global={{ y: above ? 10 : -10, duration: 280, delay: open ? 40 : 0 }}
+				out:fly={{ y: above ? 4 : -4, duration: regrow ? 0 : ms(140), easing: cubicIn }}
 			>
 				{#if showChips}
 					<div class="chips" bind:offsetHeight={chipsH}>
@@ -195,6 +214,7 @@
 				{/if}
 			</div>
 		{/if}
+		{/key}
 
 		<!-- Over the bubble, not in its column: the chat keeps its size while the hints show. -->
 		{#if showHints && app.settings}

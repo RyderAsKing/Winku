@@ -111,6 +111,10 @@ pub struct Point {
 /// one on any monitor, or never. Anything else reads as the first.
 pub const HIDE_ON_FULLSCREEN: [&str; 3] = ["screen", "any", "never"];
 
+/// Seconds of nothing happening before the open bar folds (SPEC §3, auto-collapse), and the range.
+pub const DEFAULT_COLLAPSE_SECONDS: u16 = 30;
+pub const COLLAPSE_SECONDS: std::ops::RangeInclusive<u16> = 5..=1800;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Eyes {
@@ -121,8 +125,24 @@ pub struct Eyes {
     pub size: String,
     /// Pill positions (physical px, top-left) keyed by monitor-layout signature.
     pub positions: BTreeMap<String, Point>,
+    /// Fold the open bar back to the pill after `collapse_seconds` with nothing happening.
+    pub auto_collapse: bool,
+    /// 5-1800; anything else reads as the default, 30.
+    #[serde(deserialize_with = "lenient_collapse_seconds")]
+    pub collapse_seconds: u16,
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+/// `collapseSeconds` as written by hand: a value that is negative, fractional, too big for a
+/// `u16` or not a number reads as the default, instead of failing the whole file (which `load`
+/// would then set aside as `.bad`).
+fn lenient_collapse_seconds<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    Ok(Value::deserialize(d)?
+        .as_u64()
+        .and_then(|s| u16::try_from(s).ok())
+        .filter(|s| COLLAPSE_SECONDS.contains(s))
+        .unwrap_or(DEFAULT_COLLAPSE_SECONDS))
 }
 
 impl Eyes {
@@ -130,6 +150,9 @@ impl Eyes {
     pub fn normalize(&mut self) {
         if !HIDE_ON_FULLSCREEN.contains(&self.hide_on_fullscreen.as_str()) {
             self.hide_on_fullscreen = HIDE_ON_FULLSCREEN[0].into();
+        }
+        if !COLLAPSE_SECONDS.contains(&self.collapse_seconds) {
+            self.collapse_seconds = DEFAULT_COLLAPSE_SECONDS;
         }
     }
 }
@@ -141,6 +164,8 @@ impl Default for Eyes {
             hide_on_fullscreen: HIDE_ON_FULLSCREEN[0].into(),
             size: "small".into(),
             positions: BTreeMap::new(),
+            auto_collapse: true,
+            collapse_seconds: DEFAULT_COLLAPSE_SECONDS,
             extra: Extra::new(),
         }
     }
@@ -646,7 +671,7 @@ mod tests {
         assert_eq!(value["hotkeys"]["actions"][4], "Ctrl+Alt+5");
         assert_eq!(
             value["eyes"],
-            json!({ "hidden": false, "hideOnFullscreen": "screen", "size": "small", "positions": {} })
+            json!({ "hidden": false, "hideOnFullscreen": "screen", "size": "small", "positions": {}, "autoCollapse": true, "collapseSeconds": 30 })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);
         assert_eq!(value["voice"]["listeningPaused"], false);
@@ -730,6 +755,41 @@ mod tests {
             serde_json::from_value(json!({ "eyes": { "hideOnFullscreen": "sometimes" } })).unwrap();
         s.normalize();
         assert_eq!(s.eyes.hide_on_fullscreen, "screen");
+    }
+
+    #[test]
+    fn collapse_seconds_out_of_range_read_as_the_default() {
+        for (seconds, want) in [
+            (0, 30),
+            (4, 30),
+            (5, 5),
+            (180, 180),
+            (1800, 1800),
+            (1801, 30),
+        ] {
+            let mut settings: Settings =
+                serde_json::from_value(json!({ "eyes": { "collapseSeconds": seconds } })).unwrap();
+            settings.normalize();
+            assert_eq!(settings.eyes.collapse_seconds, want, "{seconds}");
+        }
+        // Hand edits the type can't hold read as the default too, and keep the rest of the file.
+        for seconds in [
+            json!(70000),
+            json!(-1),
+            json!(30.5),
+            json!("60"),
+            Value::Null,
+        ] {
+            let settings: Settings = serde_json::from_value(
+                json!({ "eyes": { "size": "large", "collapseSeconds": seconds } }),
+            )
+            .unwrap();
+            assert_eq!(settings.eyes.collapse_seconds, 30, "{seconds}");
+            assert_eq!(settings.eyes.size, "large");
+        }
+        let old: Settings = serde_json::from_value(json!({ "eyes": { "size": "small" } })).unwrap();
+        assert!(old.eyes.auto_collapse);
+        assert_eq!(old.eyes.collapse_seconds, 30);
     }
 
     #[test]

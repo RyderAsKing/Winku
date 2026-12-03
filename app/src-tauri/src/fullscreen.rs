@@ -78,7 +78,7 @@ pub fn is_fullscreen(class: &str, own: bool, window: Bounds, monitor: Bounds) ->
         && window.bottom >= monitor.bottom
 }
 
-/// Records a change and re-applies the pill's visibility on the main thread.
+/// Records a report from the platform watcher and decides again.
 fn seen(app: &AppHandle, now: Seen) {
     *SEEN.lock().unwrap_or_else(|e| e.into_inner()) = now;
     refresh(app);
@@ -96,6 +96,7 @@ pub fn refresh(app: &AppHandle) {
     changed(app, hides(&policy, now, crate::window::pill_centre(app)));
 }
 
+/// Records a change and re-applies the pill's visibility on the main thread.
 fn changed(app: &AppHandle, fullscreen: bool) {
     if ACTIVE.swap(fullscreen, Ordering::SeqCst) == fullscreen {
         return;

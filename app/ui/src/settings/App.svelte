@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	// Settings: a list of sections on the left, one section's grouped rows on the right (SPEC §3).
 	// The Model section applies with an explicit Save after a connection test; everything else
 	// saves as you change it. The URL hash names the open section (settings.html#speech).
@@ -9,6 +10,7 @@
 		MemoryLink,
 		MemoryOverview,
 		MemoryPreview,
+		LocalServer,
 		ModelInfo,
 		ProviderInfo,
 		TaskInfo,
@@ -25,6 +27,7 @@
 		listProviders,
 		modelOptions,
 		PRESETS,
+		localServers,
 		providerConfig,
 		providerOptions,
 		removeExtension,
@@ -241,6 +244,27 @@
 		modelSaved = false;
 	}
 
+	// Local models: probed when the Model page is shown and on Refresh, never on a timer.
+	let local: LocalServer[] = $state([]);
+	let localBusy = $state(false);
+
+	async function refreshLocal() {
+		localBusy = true;
+		local = await localServers().catch(() => []);
+		localBusy = false;
+	}
+
+	function useLocal(server: LocalServer) {
+		providerId = CUSTOM;
+		baseUrl = server.baseUrl;
+		keyDraft = "";
+		changeProvider();
+		models = server.models;
+		if (!mainId.trim()) mainId = server.models[0]?.id ?? "";
+	}
+
+	const inUse = (server: LocalServer) => custom && baseUrl.trim().replace(/\/+$/, "") === server.baseUrl;
+
 	function loadDraft(s: Settings) {
 		const p = s.provider;
 		providerId = p ? (p.kind === "custom" ? CUSTOM : p.id) : (providers[0]?.id ?? "");
@@ -340,6 +364,11 @@
 			window.removeEventListener("focus", onFocus);
 			for (const timer of Object.values(coreTimers)) clearTimeout(timer);
 		};
+	});
+
+	// Only opening the Model page probes; later saves (settings changes) must not.
+	$effect(() => {
+		if (page === "model") untrack(() => void refreshLocal());
 	});
 
 	$effect(() => {
@@ -881,6 +910,29 @@
 			</header>
 
 			{#if page === "model"}
+				<div class="group">
+					<div class="row">
+						<div class="label"><span class="title">Local models</span><span class="desc">Run on this PC, no key needed.</span></div>
+						<div class="inline end"><button type="button" class="btn" disabled={localBusy} onclick={refreshLocal}>Refresh</button></div>
+					</div>
+					{#each local as server (server.name)}
+						<div class="row">
+							<div class="label">
+								<span class="title">{server.name}</span>
+								<span class="desc">{server.running ? `Running, ${server.models.length} ${server.models.length === 1 ? "model" : "models"}` : "Not running"}</span>
+							</div>
+							<div class="inline end">
+								{#if inUse(server)}
+									<span class="desc">In use</span>
+								{:else if server.running}
+									<button type="button" class="btn" onclick={() => useLocal(server)}>Use</button>
+								{:else}
+									<button type="button" class="btn" onclick={() => shell.openExternal(server.downloadUrl)}>Get it</button>
+								{/if}
+							</div>
+						</div>
+					{/each}
+				</div>
 				<div class="group">
 					<div class="row">
 						<div class="label"><span class="title">Provider</span></div>

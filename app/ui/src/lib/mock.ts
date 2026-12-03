@@ -239,6 +239,11 @@ export function createMockShell(): ShellImpl {
 				return undefined;
 			case "list_models":
 				return MODELS;
+			case "local_servers":
+				return [
+					{ name: "Ollama", baseUrl: "http://localhost:11434/v1", running: true, models: MODELS.slice(0, 2), downloadUrl: "https://ollama.com/download" },
+					{ name: "LM Studio", baseUrl: "http://localhost:1234/v1", running: false, models: [], downloadUrl: "https://lmstudio.ai" },
+				];
 			case "test_connection":
 				return { ok: true, supportsImages: true };
 			case "voice_list":

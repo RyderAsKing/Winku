@@ -42,6 +42,7 @@ Defined in [`engine/src/protocol.ts`](../engine/src/protocol.ts), which is the s
 | `settings_get` | `()` → `Settings` | 2 |
 | `settings_set` | `{ settings: Settings }` → `Settings`. Saves, re-registers hotkeys, sends `configure` if anything the engine uses changed. | 2 |
 | `secret_set` | `{ apiKey, account? }` → `()`. `account` is `"api-key"` (default, the provider key) or `"search-api-key"` (Brave Search). Stored in Credential Manager, then `configure` is re-sent. | 2, 6 |
+| `local_servers` | via `engine_call` `{ type: "local_servers" }` → `LocalServer[]` (`{ name, baseUrl, running, models, downloadUrl }`). The engine asks each server in `LOCAL_SERVERS` (Ollama `:11434`, LM Studio `:1234`; `protocol.ts`) for `{baseUrl}/models` at once with a 1.5 s timeout; no answer, a timeout or a non-2xx is `running: false`, never an error. Sent only when Settings > Model opens and on Refresh. | 7 |
 | `secret_clear` | `{ account? }` → `()` | 2, 6 |
 | `secret_present` | `{ account? }` → `boolean` | 2, 6 |
 | `window_mode` | `{ mode: "pill" \| "bar" \| "transcript" }` → `()` (focus and visibility only) | 2 |

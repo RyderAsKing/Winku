@@ -11,7 +11,7 @@ import {
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { registerExtensionProviders } from "./extensions.ts";
 import { createFauxProvider, FAUX_PROVIDER, type FauxOptions } from "./faux.ts";
-import type { CustomModel, ErrorKind, ModelInfo, ProviderConfig, ProviderInfo, ThinkingLevel } from "./protocol.ts";
+import { LOCAL_SERVERS, type CustomModel, type ErrorKind, type LocalServer, type ModelInfo, type ProviderConfig, type ProviderInfo, type ThinkingLevel } from "./protocol.ts";
 
 /** Provider id used for the custom OpenAI-compatible endpoint. */
 export const CUSTOM_PROVIDER = "custom";
@@ -197,7 +197,11 @@ function numberField(record: Record<string, unknown>, names: string[]): number |
 	return undefined;
 }
 
-export async function listModels(provider: ProviderConfig, apiKey?: string): Promise<ModelInfo[]> {
+export async function listModels(
+	provider: ProviderConfig,
+	apiKey?: string,
+	options: { timeoutMs?: number; fetch?: typeof fetch } = {},
+): Promise<ModelInfo[]> {
 	if (provider.kind === "catalog") {
 		const runtime = await createRuntime({ provider });
 		return runtime.getModels(provider.id).map(modelInfo);
@@ -205,9 +209,9 @@ export async function listModels(provider: ProviderConfig, apiKey?: string): Pro
 	const url = `${provider.baseUrl.replace(/\/+$/, "")}/models`;
 	let response: Response;
 	try {
-		response = await fetch(url, {
+		response = await (options.fetch ?? fetch)(url, {
 			headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-			signal: AbortSignal.timeout(15_000),
+			signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
 		});
 	} catch (error) {
 		throw new EngineError(`Could not reach ${url}: ${errorOf(error).message}`, "network");
@@ -235,6 +239,22 @@ export async function listModels(provider: ProviderConfig, apiKey?: string): Pro
 				thinkingLevels: ["off"],
 			};
 		});
+}
+
+/** Asks each known local server for its models, all at once. Not answering is `running: false`, not an error. */
+export async function localServers(options: { timeoutMs?: number; fetch?: typeof fetch } = {}): Promise<LocalServer[]> {
+	const timeoutMs = options.timeoutMs ?? 1500;
+	return Promise.all(
+		LOCAL_SERVERS.map(async (server): Promise<LocalServer> => {
+			const base = { name: server.name, baseUrl: server.baseUrl, downloadUrl: server.downloadUrl };
+			try {
+				const models = await listModels({ kind: "custom", baseUrl: server.baseUrl, models: [] }, undefined, { timeoutMs, fetch: options.fetch });
+				return { ...base, running: true, models };
+			} catch {
+				return { ...base, running: false, models: [] };
+			}
+		}),
+	);
 }
 
 /** 1×1 transparent PNG. */

@@ -51,6 +51,21 @@ export interface ModelInfo {
 	thinkingLevels: ThinkingLevel[];
 }
 
+/** Local model servers Winku knows. Shared by the engine (probing) and the Settings UI. */
+export const LOCAL_SERVERS = [
+	{ name: "Ollama", baseUrl: "http://localhost:11434/v1", downloadUrl: "https://ollama.com/download" },
+	{ name: "LM Studio", baseUrl: "http://localhost:1234/v1", downloadUrl: "https://lmstudio.ai" },
+] as const;
+
+export interface LocalServer {
+	name: string;
+	baseUrl: string;
+	running: boolean;
+	/** Installed models; empty when not running. */
+	models: ModelInfo[];
+	downloadUrl: string;
+}
+
 export interface ProviderInfo {
 	id: string;
 	name: string;
@@ -403,6 +418,9 @@ export type Command =
 	| { type: "extension_remove"; id: string; name: string }
 	/** Result data: ModelInfo[]. For custom providers the engine calls GET {baseUrl}/models. */
 	| { type: "list_models"; id: string; provider: ProviderConfig; apiKey?: string }
+	/** Probes each local model server (Ollama, LM Studio) with a short timeout, all at once.
+	 *  Result data: LocalServer[]. A server that doesn't answer is running: false, never an error. */
+	| { type: "local_servers"; id: string }
 	/** Sends a tiny request (and a tiny image, to detect image support).
 	 *  Result data: { ok: boolean; supportsImages: boolean; error?: string; errorKind?: ErrorKind }. */
 	| { type: "test_connection"; id: string; provider: ProviderConfig; apiKey?: string; model: string }

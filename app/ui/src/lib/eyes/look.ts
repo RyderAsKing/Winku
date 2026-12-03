@@ -25,7 +25,11 @@ export type EyeState =
 	| "sleeping"
 	| "drawing"
 	/** The pointer rests on the pill (Settings > Eyes > Motion > Hover). */
-	| "hover";
+	| "hover"
+	/** Shaking the mouse has built up pressure (Confusion). */
+	| "strained"
+	/** The pressure was let off: a relieved, half-closed look. */
+	| "relieved";
 
 /** Short looks shown after a reply finishes. */
 export type MoodLook =
@@ -157,6 +161,12 @@ export function lookFor(state: EyeState, tint: string, hover = 1): Look {
 		case "hover":
 			// A touch wider, gaze up, lower lids lifted a little, the glow brighter: a softer happy.
 			return { ...base, scale: 1 + 0.08 * hover, gaze: [0, -0.06 * hover], open: 1 - 0.09 * hover, glow: Math.min(1, 0.9 + 0.1 * hover), blush: hover > 0.4 };
+		case "strained":
+			// Uneven eyes, like the Confused mood.
+			return { ...base, tilt: -6, scales: [0.92, 1.14], slant: [8, -5], gaze: [-0.08, -0.04] };
+		case "relieved":
+			// After the puff: lids half down, a soft smile in the cheeks.
+			return { ...base, open: 0.55, slant: [-3, 3], gaze: [0, 0.05], blush: true };
 		case "sleeping":
 			return { ...base, shape: "crescent" };
 		case "drawing":

@@ -122,6 +122,8 @@ export function createMockShell(): ShellImpl {
 		for (const h of handlers.get(event) ?? []) h(payload);
 	};
 
+	// For the motion check: feed shell events (the `ui` gaze report, caret) from the page.
+	(window as unknown as { __mockEmit?: typeof emit }).__mockEmit = emit;
 	let settings: Settings = defaultSettings();
 	const size = params.get("size");
 	if (size === "medium" || size === "large") settings = { ...settings, eyes: { ...settings.eyes, size } };

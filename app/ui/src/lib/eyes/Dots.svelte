@@ -3,6 +3,7 @@
 	// only while something is playing: at idle it is cleared and no frame runs.
 	import { untrack } from "svelte";
 	import { FrameClock } from "./clock.ts";
+	import { STEAM_AT } from "./pressure.ts";
 	import { alphaFor, baseField, BURST_MS, burstColour, burstField, DOT, type DotBurst, dotBurstFor, type DotLoop, dotLoopFor, type Field, LOOP_FADE_MS, loopField, PITCH, quiet, quietFor } from "./dots.ts";
 	import type { EyeState } from "./look.ts";
 
@@ -27,9 +28,11 @@
 		still?: boolean;
 		/** Hover intensity: scales the hover ripple. */
 		hoverStrength?: number;
+		/** Confusion pressure, 0…1: steam rises while it is above `STEAM_AT`. */
+		pressure?: number;
 	}
 
-	let { width, height, pillW, pillH, alignRight, above, expression, colour, animate, reduceMotion, level = 0, still = false, hoverStrength = 1 }: Props = $props();
+	let { width, height, pillW, pillH, alignRight, above, expression, colour, animate, reduceMotion, level = 0, still = false, hoverStrength = 1, pressure = 0 }: Props = $props();
 
 	let canvas: HTMLCanvasElement | undefined = $state();
 	interface Running {
@@ -39,6 +42,7 @@
 		strength: number;
 	}
 	let bursts: Running[] = [];
+	const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 	const clock = new FrameClock();
 	let started = 0;
 	/** The loop that was playing before this one, fading out over LOOP_FADE_MS in its own colour. */
@@ -48,6 +52,8 @@
 	let shownLoop: DotLoop | null = null;
 	let shownColour = "";
 
+	// Steam under pressure: a capped loop that runs only while the pressure is high.
+	const steam = $derived(!reduceMotion && !still && pressure > STEAM_AT);
 	const loop = $derived(animate && !reduceMotion ? dotLoopFor(expression) : null);
 
 	/** Play a one-off burst, in `tone` (default: the eyes' colour). */
@@ -71,6 +77,7 @@
 
 	$effect(() => {
 		void loop;
+		void steam;
 		void width;
 		void height;
 		untrack(kick);
@@ -105,7 +112,7 @@
 		shownColour = colour;
 		const fadeIn = switchedAt ? Math.min(1, (now - switchedAt) / LOOP_FADE_MS) : 1;
 		if (fading && fadeIn >= 1) fading = null;
-		if (!loop && !fading && bursts.length === 0) {
+		if (!loop && !fading && !steam && bursts.length === 0) {
 			started = 0;
 			return;
 		}
@@ -129,6 +136,10 @@
 			const t = (now - started) / 1000;
 			const kind = loop;
 			layers.push({ colour, at: (ax, ay) => loopField(kind, ax, ay, t, field) * fadeIn, base: true, loop: kind });
+		}
+		if (steam) {
+			const f = { ...field, strength: clamp01((pressure - 0.6) / 0.4) };
+			layers.push({ colour, at: (ax, ay) => loopField("steam", ax, ay, now / 1000, f), loop: "steam" });
 		}
 		for (const b of bursts) {
 			const p = (now - b.start) / BURST_MS[b.kind];

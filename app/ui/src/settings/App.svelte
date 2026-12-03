@@ -429,6 +429,7 @@
 		{ key: "pointer", title: "Follow the pointer", desc: "The eyes look toward your mouse.", controls: [{ field: "intensity", label: "Range" }, { field: "speed", label: "Ease" }] },
 		{ key: "saccade", title: "Saccades", desc: "The eyes jump to where they look, with a tiny overshoot, instead of sliding.", controls: [{ field: "speed", label: "Speed" }] },
 		{ key: "highlight", title: "Moving highlight", desc: "The shine on each eye drifts a little against the gaze, for depth.", controls: [{ field: "intensity", label: "Strength" }] },
+		{ key: "confusion", title: "Confusion", desc: "Shake the mouse and the eyes get more and more confused, then let off a puff.", controls: [{ field: "intensity", label: "Sensitivity" }] },
 		{ key: "hover", title: "Hover", desc: "The eyes brighten and a soft ripple spreads when the pointer rests on the pill.", controls: [{ field: "intensity", label: "Strength" }] },
 		{ key: "caret", title: "Glance at the caret", desc: "Windows only. A quick look at the text box in the app you type in.", controls: [{ field: "speed", label: "Hold" }] },
 	];

@@ -20,7 +20,26 @@
 		ctrl.setBarVisible(true);
 		ctrl.configure({ effects: "lively", hidden: false, motion });
 	});
-	onDestroy(() => ctrl.dispose());
+	let box: HTMLElement | undefined = $state();
+	let shaking: ReturnType<typeof setTimeout> | undefined;
+	onDestroy(() => {
+		clearTimeout(shaking);
+		ctrl.dispose();
+	});
+
+	/** A synthetic shake of the pointer across the box, through the same model as a real one. */
+	function shakeTest() {
+		clearTimeout(shaking);
+		const r = box?.getBoundingClientRect();
+		if (!r) return;
+		let n = 0;
+		const step = () => {
+			ctrl.touch();
+			ctrl.pointerAt({ x: r.left + r.width / 2 + (n % 2 ? 140 : -140), y: r.top + r.height / 2 }, performance.now());
+			if (++n < 36) shaking = setTimeout(step, 55);
+		};
+		step();
+	}
 
 	// Where the eyes look while the pointer is over the box, like the pill's own follow.
 	let toward: [number, number] = $state([0, 0]);
@@ -28,11 +47,12 @@
 		ctrl.touch();
 		const c = eyes?.centre();
 		toward = c ? gazeToward(e.clientX - c.x, e.clientY - c.y, c.size) : [0, 0];
+		ctrl.pointerAt({ x: e.clientX, y: e.clientY });
 	};
 	const leave = () => (toward = [0, 0]);
 </script>
 
-<div class="preview" role="group" aria-label="Preview" onpointermove={move} onpointerleave={leave}>
+<div class="preview" role="group" aria-label="Preview" bind:this={box} onpointermove={move} onpointerleave={leave}>
 	<div class="pill" role="presentation" onpointerenter={() => ctrl.hoverEnter()} onpointerleave={() => ctrl.hoverLeave()}>
 		<Eyes
 			bind:this={eyes}
@@ -47,14 +67,16 @@
 			motion={ctrl.motion}
 			microScale={ctrl.microScale}
 			hoverStill={ctrl.hoverStill}
+			pressure={ctrl.pressure}
 		/>
 	</div>
 	<div class="play">
 		<button type="button" class="btn" onclick={() => ctrl.playBlink()}>Blink</button>
 		<button type="button" class="btn" onclick={() => ctrl.playGlance()}>Glance</button>
 		<button type="button" class="btn" onclick={() => ctrl.playMicro()}>Micro-face</button>
+		<button type="button" class="btn" onclick={shakeTest}>Shake test</button>
 	</div>
-	<p class="hint">{ctrl.reduceMotion ? "Reduced motion is on in your system, so the preview stays still." : "Move the pointer over this box to see the eyes follow it, and rest it on the pill for the hover look."}</p>
+	<p class="hint">{ctrl.reduceMotion ? "Reduced motion is on in your system, so the preview stays still." : "Move the pointer over this box to see the eyes follow it, rest it on the pill for the hover look, or shake it to test Confusion."}</p>
 </div>
 
 <style>

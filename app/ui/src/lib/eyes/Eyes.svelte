@@ -9,6 +9,7 @@
 	import { Tween } from "svelte/motion";
 	import type { Motion } from "../settings.ts";
 	import { glanceFrames, holdIfSmall, saccadeFrames } from "./gaze.ts";
+	import { SPIN_AT } from "./pressure.ts";
 	import { lookFor, type EyeState } from "./look.ts";
 
 	interface Props {
@@ -37,9 +38,11 @@
 		hoverStill?: boolean;
 		/** The pointer follow jumped (saccades on), in eye-size units: the controller may blink. */
 		onsaccade?: (from: [number, number], to: [number, number]) => void;
+		/** Confusion pressure, 0…1: the wobble and the spin of the strained look follow it. */
+		pressure?: number;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], gaze = [0, 0], motion, microScale = 1, hoverStill = false, onsaccade }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], gaze = [0, 0], motion, microScale = 1, hoverStill = false, onsaccade, pressure = 0 }: Props = $props();
 
 	const uid = $props.id();
 	const look = $derived(lookFor(expression, tint, motion?.hover.intensity ?? 1));
@@ -96,6 +99,33 @@
 	const shine = $derived(`translate(${(-(shown[0] + aim[0]) * 68 * 0.35 * highlightK).toFixed(2)}px, ${(-(shown[1] + aim[1]) * 68 * 0.35 * highlightK).toFixed(2)}px)`);
 	// A micro-emotion face scales its tilt and gaze; moods and states keep theirs.
 	const faceK = $derived((expression === "curious" || expression === "squint") && microScale !== 1 ? microScale : 1);
+	// Under pressure: above 0.15 a slight wobble, above 0.4 a stronger one and the gaze spinning in
+	// small circles. Two animations that exist only while the level holds and are cancelled after.
+	const strain = $derived(expression === "strained" ? (pressure >= SPIN_AT ? 2 : 1) : 0);
+	$effect(() => {
+		const level = strain;
+		const el = pair;
+		const g = gazer;
+		if (!level || !el || !g || reduceMotion) return;
+		const a = level === 2 ? 3.5 : 1.6;
+		const wobble = el.animate([{ rotate: `${-a}deg` }, { rotate: `${a}deg` }], {
+			id: "wobble",
+			duration: level === 2 ? 110 : 170,
+			iterations: Number.POSITIVE_INFINITY,
+			direction: "alternate",
+			easing: "ease-in-out",
+		});
+		let spin: Animation | null = null;
+		if (level === 2) {
+			const r = 0.09 * eyeSize;
+			const ring = Array.from({ length: 9 }, (_, k) => ({ translate: `${(Math.cos((k / 8) * Math.PI * 2) * r).toFixed(2)}px ${(Math.sin((k / 8) * Math.PI * 2) * r).toFixed(2)}px` }));
+			spin = g.animate(ring, { id: "spin", duration: 900, iterations: Number.POSITIVE_INFINITY });
+		}
+		return () => {
+			wobble.cancel();
+			spin?.cancel();
+		};
+	});
 	const shapeOf = (side: number) => look.shapes?.[side] ?? look.shape;
 	const box = $derived((eyeSize * 108) / 68);
 	const width = $derived(spacing + box);
@@ -254,6 +284,20 @@
 				{ transform: "scaleY(1)" },
 			],
 			560,
+		);
+	}
+
+	/** Letting off the pressure: a squash and an exhale. */
+	export function exhale() {
+		if (reduceMotion || !glancer) return;
+		glancer.animate(
+			[
+				{ scale: "1 1", translate: "0 0" },
+				{ scale: "1.1 0.86", translate: "0 4%", offset: 0.3 },
+				{ scale: "0.97 1.04", translate: "0 -2%", offset: 0.65 },
+				{ scale: "1 1", translate: "0 0" },
+			],
+			{ duration: 700, easing: "ease-in-out" },
 		);
 	}
 

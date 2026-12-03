@@ -10,6 +10,7 @@
 import { untrack } from "svelte";
 import type { Mood } from "../../../../../engine/src/protocol.ts";
 import { defaultMotion, type Motion, type Tune } from "../settings.ts";
+import { Pressure, UNEVEN_AT } from "./pressure.ts";
 import { BIG_SACCADE, blinkGap, blinkKind, distance, gazeToward, type Vec } from "./gaze.ts";
 import { afterReply, type EyeState, HeartsGate, type MoodLook, moodLook } from "./look.ts";
 
@@ -29,6 +30,8 @@ interface EyeHandle {
 	doubleBlink(natural?: boolean): void;
 	/** Centre of the eyes in window px and the eye size, to aim the caret glance from. */
 	centre(): { x: number; y: number; size: number } | null;
+	/** A squash and an exhale, for letting off pressure. */
+	exhale(): void;
 }
 
 /** The parts of Settings > Eyes the controller reads. */
@@ -64,6 +67,10 @@ const MICRO = ["curious", "squint", "double"] as const;
 const MICRO_MS = { curious: 1300, squint: 900 };
 /** How long the eyes keep looking at the caret, in ms. */
 const CARET_GLANCE_MS = 2500;
+/** While there is pressure it is moved on this often, ms (one-off timers that stop at 0). */
+const PRESSURE_STEP_MS = 100;
+/** How long the relieved look stays after the puff, ms. */
+const RELIEVED_MS = 1000;
 /** The pointer must rest on the pill this long before the hover look. */
 const HOVER_DELAY_MS = 250;
 /** Idle glance every 5-12 s, a micro-emotion every 45-75 s (÷ the motion's frequency). Blinks have
@@ -95,9 +102,19 @@ export class EyeController {
 	/** The pointer has rested on the pill; it shows only while idle and awake, and yields to any look. */
 	hovering = $state(false);
 
-	readonly state: EyeState = $derived(
-		this.sleeping ? "sleeping" : (this.transient ?? (this.hovering && this.#motion.hover.on && this.activity === "idle" ? "hover" : this.activity)),
-	);
+	/** Confusion pressure from shaking the mouse, 0…1 (SPEC §4). */
+	pressure = $state(0);
+	/** The puff was let off a moment ago: the relieved look. */
+	relieved = $state(false);
+
+	readonly state: EyeState = $derived.by(() => {
+		if (this.sleeping) return "sleeping";
+		if (this.transient) return this.transient;
+		if (this.activity !== "idle") return this.activity;
+		if (this.relieved) return "relieved";
+		if (this.#motion.confusion.on && this.pressure > UNEVEN_AT) return "strained";
+		return this.hovering && this.#motion.hover.on ? "hover" : "idle";
+	});
 	/** The hover pose is shown without transition or ripple: Battery saver, reduced motion. */
 	readonly hoverStill: boolean = $derived(this.reduceMotion || this.#effects === "saver");
 	/** Continuous loops allowed right now. */
@@ -120,6 +137,13 @@ export class EyeController {
 			this.gaze[1] === 0 &&
 			(this.state === "idle" || this.state === "listening"),
 	);
+	/**
+	 * The shell should report the pointer: to follow it, or (Lively, Confusion on, awake and at
+	 * rest) to feel it being shaken.
+	 */
+	readonly wantsPointer: boolean = $derived(
+		this.follows || (this.lively && this.#motion.confusion.on && !this.sleeping && !this.reduceMotion && !this.dragging && this.activity === "idle"),
+	);
 	/** The eyes can react at all (not asleep, motion allowed): what the shell is told before it polls. */
 	readonly awake: boolean = $derived(!this.sleeping && !this.reduceMotion);
 
@@ -134,6 +158,9 @@ export class EyeController {
 	#errorTimer: ReturnType<typeof setTimeout> | undefined;
 	#microResetTimer: ReturnType<typeof setTimeout> | undefined;
 	#hoverTimer: ReturnType<typeof setTimeout> | undefined;
+	#pressureTimer: ReturnType<typeof setTimeout> | undefined;
+	#relievedTimer: ReturnType<typeof setTimeout> | undefined;
+	readonly #pressure = new Pressure();
 	readonly #hearts = new HeartsGate();
 	#tickles: number[] = [];
 
@@ -163,6 +190,7 @@ export class EyeController {
 			if (this.activity === "idle") {
 				this.sleeping = true;
 				this.#resetGaze();
+				this.#stopPressure();
 			}
 		}, SLEEP_AFTER_MS);
 	}
@@ -188,6 +216,7 @@ export class EyeController {
 			if (!this.lively || !fx.motion.caret.on) this.#resetGaze();
 			if (!fx.motion.micro.on) this.#clearMicro();
 			if (!fx.motion.hover.on) this.hoverLeave();
+			if (!this.lively || !fx.motion.confusion.on) this.#stopPressure();
 			this.#rearm();
 		});
 	}
@@ -209,8 +238,46 @@ export class EyeController {
 	/** A fullscreen app took or gave back focus (the shell hides the pill then). */
 	setFullscreen(on: boolean) {
 		this.#fullscreen = on;
-		if (on) this.#resetGaze();
+		if (on) {
+			this.#resetGaze();
+			this.#stopPressure();
+		}
 		this.#rearm();
+	}
+
+	/** The pointer, in window px (the shell's `gaze` reports): shaking it builds Confusion pressure. */
+	pointerAt(at: Point, now = performance.now()) {
+		if (!this.lively || !this.awake || !this.#motion.confusion.on || this.activity !== "idle") return;
+		this.#pressure.sensitivity = this.#motion.confusion.intensity;
+		this.#pressure.sample(at.x, at.y, now);
+		this.advancePressure(now);
+	}
+
+	/** Moves the Confusion pressure on to `now`; keeps itself going on one-off timers while there is any. */
+	advancePressure(now = performance.now()) {
+		const r = this.#pressure.advance(now);
+		this.pressure = r.level;
+		if (r.release) this.#puff();
+		clearTimeout(this.#pressureTimer);
+		if (this.#pressure.active) this.#pressureTimer = setTimeout(() => this.advancePressure(), PRESSURE_STEP_MS);
+	}
+
+	/** The shaking stopped with enough pressure: a puff, then a relieved look for a moment. */
+	#puff() {
+		this.relieved = true;
+		this.#handle?.exhale();
+		clearTimeout(this.#relievedTimer);
+		this.#relievedTimer = setTimeout(() => {
+			this.relieved = false;
+		}, RELIEVED_MS);
+	}
+
+	#stopPressure() {
+		clearTimeout(this.#pressureTimer);
+		clearTimeout(this.#relievedTimer);
+		this.#pressure.reset();
+		this.pressure = 0;
+		this.relieved = false;
 	}
 
 	/** The text caret of the app being typed in: a brief glance at it. */
@@ -223,7 +290,10 @@ export class EyeController {
 		if (activity !== "idle") this.touch();
 		if (activity !== "error") clearTimeout(this.#errorTimer);
 		this.activity = activity;
-		if (activity !== "idle") this.#clearTransient();
+		if (activity !== "idle") {
+			this.#clearTransient();
+			this.#stopPressure();
+		}
 		this.#scheduleIdle();
 	}
 
@@ -403,7 +473,7 @@ export class EyeController {
 
 	/** Stops every timer (a controller made for a preview, not the app's own). */
 	dispose() {
-		for (const t of [this.#transientTimer, this.#sleepTimer, this.#blinkTimer, this.#glanceTimer, this.#afterSaccadeTimer, this.#microTimer, this.#gazeTimer, this.#errorTimer, this.#microResetTimer, this.#hoverTimer]) clearTimeout(t);
+		for (const t of [this.#transientTimer, this.#sleepTimer, this.#blinkTimer, this.#glanceTimer, this.#afterSaccadeTimer, this.#microTimer, this.#gazeTimer, this.#errorTimer, this.#microResetTimer, this.#hoverTimer, this.#pressureTimer, this.#relievedTimer]) clearTimeout(t);
 	}
 
 	/** Plays a blink or glance once, now (the Settings preview's buttons). */

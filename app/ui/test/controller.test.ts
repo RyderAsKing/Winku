@@ -308,3 +308,128 @@ describe("hover", () => {
 		expect(lively.hoverStill).toBe(true);
 	});
 });
+
+describe("confusion", () => {
+	const handle = (calls: string[]) => ({
+		blink() {},
+		glance() {},
+		noted() {},
+		yawn() {},
+		wipe() {},
+		doubleBlink() {},
+		exhale: () => calls.push("exhale"),
+		centre: () => ({ x: 0, y: 0, size: 30 }),
+	});
+	function make2(m: Motion, effects: "lively" | "saver" = "lively") {
+		const calls: string[] = [];
+		const c = new EyeController();
+		c.attach(handle(calls));
+		c.configure({ effects, hidden: false, motion: m });
+		return { c, calls };
+	}
+	/** A shake at 20 Hz, swings of 150 px reversing every other sample; returns the end time. */
+	function shake(c: InstanceType<typeof EyeController>, from: number, swings: number) {
+		let t = from;
+		let x = 500;
+		c.pointerAt({ x, y: 300 }, t);
+		for (let i = 0; i < swings; i++) {
+			t += 50;
+			x += (Math.floor(i / 2) % 2 ? -1 : 1) * 150;
+			c.pointerAt({ x, y: 300 }, t);
+		}
+		return t;
+	}
+
+	test("shaking builds pressure and the strained look; calm slow movement does not", () => {
+		const { c } = make2(motion());
+		let t = 0;
+		for (let i = 0; i < 40; i++) c.pointerAt({ x: 100 + i * 10, y: 100 }, (t += 50));
+		expect(c.pressure).toBe(0);
+		expect(c.state).toBe("idle");
+		shake(c, t, 16);
+		expect(c.pressure).toBeGreaterThan(0.15);
+		expect(c.state).toBe("strained");
+	});
+	test("when the shaking stops it lets off a puff, then a relieved look, then rest", () => {
+		const { c, calls } = make2(motion());
+		const end = shake(c, 0, 24);
+		expect(c.pressure).toBeGreaterThan(0.35);
+		c.advancePressure(end + 100);
+		c.advancePressure(end + 800);
+		expect(calls).toEqual(["exhale"]);
+		expect(c.state).toBe("relieved");
+		timers.find((t) => t.ms === 1000)?.fn();
+		expect(c.relieved).toBe(false);
+		c.advancePressure(end + 2200);
+		c.advancePressure(end + 2400);
+		c.advancePressure(end + 3000);
+		expect(c.pressure).toBe(0);
+		expect(c.state).toBe("idle");
+	});
+	test("while there is pressure it keeps itself going on one-off timers, and stops at 0", () => {
+		const { c } = make2(motion());
+		const end = shake(c, 0, 24);
+		expect(timers.some((t) => t.ms === 100)).toBe(true);
+		c.advancePressure(end + 800);
+		c.advancePressure(end + 5000);
+		timers = timers.filter((t) => t.ms !== 1000);
+		c.advancePressure(end + 6000);
+		expect(c.pressure).toBe(0);
+		expect(timers.some((t) => t.ms === 100)).toBe(false);
+	});
+	test("off, Battery saver, hidden or no motion never build any", () => {
+		const off = make2(motion({ confusion: { on: false } })).c;
+		shake(off, 0, 24);
+		expect(off.pressure).toBe(0);
+		const saver = make2(motion(), "saver").c;
+		shake(saver, 0, 24);
+		expect(saver.pressure).toBe(0);
+		const reduced = make2(motion()).c;
+		reduced.reduceMotion = true;
+		shake(reduced, 0, 24);
+		expect(reduced.pressure).toBe(0);
+	});
+	test("it works with Follow the pointer off, and then the gaze does not follow", () => {
+		const { c } = make2(motion({ pointer: { on: false } }));
+		shake(c, 0, 24);
+		expect(c.pressure).toBeGreaterThan(0.35);
+		expect(c.gaze).toEqual([0, 0]);
+	});
+	test("sensitivity scales it", () => {
+		const keen = make2(motion({ confusion: { on: true, intensity: 2 } })).c;
+		const dull = make2(motion({ confusion: { on: true, intensity: 0.5 } })).c;
+		shake(keen, 0, 10);
+		shake(dull, 0, 10);
+		expect(keen.pressure).toBeGreaterThan(dull.pressure);
+	});
+	test("any activity wins and clears it; a mood or micro-face shows over it", () => {
+		const { c } = make2(motion());
+		shake(c, 0, 16);
+		expect(c.state).toBe("strained");
+		c.playMicro("curious");
+		expect(c.state).toBe("curious");
+		timers.find((t) => t.ms === 1300)?.fn();
+		expect(c.state).toBe("strained");
+		c.setActivity("thinking");
+		expect(c.state).toBe("thinking");
+		expect(c.pressure).toBe(0);
+		c.setActivity("idle");
+		expect(c.state).toBe("idle");
+		// While busy, shaking adds nothing.
+		c.setActivity("speaking");
+		shake(c, 10_000, 16);
+		expect(c.pressure).toBe(0);
+	});
+	test("switching it off, or going to Battery saver, drops it at once", () => {
+		const { c } = make2(motion());
+		shake(c, 0, 16);
+		c.configure({ effects: "lively", hidden: false, motion: motion({ confusion: { on: false } }) });
+		expect(c.pressure).toBe(0);
+		expect(c.state).toBe("idle");
+		c.configure({ effects: "lively", hidden: false, motion: motion() });
+		shake(c, 5000, 16);
+		expect(c.pressure).toBeGreaterThan(0);
+		c.configure({ effects: "saver", hidden: false, motion: motion() });
+		expect(c.pressure).toBe(0);
+	});
+});

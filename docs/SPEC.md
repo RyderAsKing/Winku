@@ -74,13 +74,13 @@ The design language comes from the user's research page (https://always-on-eyes-
 | Disgusted | one eye squashed and one half shut, the pair turned away, gaze aside, green `#B5DC6A` | mood tag |
 | Sorry | brows up in the middle, eyes lowered, a tear, a glance down | mood tag; after an error clears; a reply with a failed tool or that opens with an apology |
 | Grateful | soft closed arcs, a bow of the head, blush, a warm ring | mood tag; the user said thanks (hearts first if they are not on cooldown) |
-| Calm | relaxed closed crescents, a touch bigger and dim, soft green-teal `#A9F0D6`; the dots settle | mood tag |
+| Calm | a soft closed-eye smile (arcs), faint blush, a touch bigger and dim, soft green-teal `#A9F0D6` (Sleeping stays flat crescents); the dots settle | mood tag |
 | Laughing | squeezed-shut arcs, tilted back, bouncing; little bursts of dots hop up | mood tag |
 | Amazed | huge eyes, gaze up, a ring, extra glow; scattered dots twinkle | mood tag |
-| Determined | level low lids, a steady gaze ahead, a little bigger and bright | mood tag; about 1.8 s once in a long agent run (12 tool steps or 3 minutes) |
+| Determined | firm angled brows, eyes wide open, gaze straight ahead, a little bigger and bright | mood tag; about 1.8 s once in a long agent run (12 tool steps or 3 minutes) |
 | Nervous | smaller eyes, brows up, glancing aside, a bead of sweat | mood tag |
 | Sympathetic | brows up and in, a soft head tilt toward you, blush | mood tag; the user says they are sad or having a hard day |
-| Disappointed | heavy lids, a long look down, sagging outer corners | mood tag |
+| Disappointed | a long look down, clearly drooping outer corners, lids only slightly lowered | mood tag |
 | Frustrated | low lids, one eye smaller, the pair tilted, a bead of sweat; the dot field puffs | mood tag |
 | Dizzy | spirals for eyes that turn twice and stop, the pair reeling; dots circle the eyes | mood tag (for the planned toss) |
 | Sleepy | drowsy, lids sagging with outer corners down, gaze low, glow dimmed, one small yawn | mood tag |

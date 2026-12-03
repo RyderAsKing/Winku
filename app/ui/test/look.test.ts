@@ -134,9 +134,26 @@ describe("the everyday emotions", () => {
 		expect(lookFor("sorry", "#fff").tear).toBe(true);
 		expect(lookFor("dizzy", "#fff").shape).toBe("spiral");
 	});
-	test("laughing is the only new look that loops, and calm is closed crescents", () => {
+	test("laughing is the only new look that loops, and calm is a closed-eye smile", () => {
 		for (const s of FEELINGS) expect(lookFor(s, "#fff").loop).toBe(s === "laughing" ? "bounce" : "none");
-		expect(lookFor("calm", "#fff").shape).toBe("crescent");
+		expect(lookFor("calm", "#fff").shape).toBe("arc");
+	});
+	test("close pairs stay clearly apart at pill size", () => {
+		const L = (s: EyeState) => lookFor(s, "#fff");
+		// Determined vs bored: more open, steeper brows, gaze forward.
+		expect(L("determined").open - L("bored").open).toBeGreaterThanOrEqual(0.3);
+		expect(Math.abs(L("determined").slant[0])).toBeGreaterThanOrEqual(14);
+		expect(Math.abs(L("determined").gaze[1])).toBeLessThan(0.05);
+		expect(L("bored").slant).toEqual([0, 0]);
+		// Disappointed vs sleepy: a deeper look down, a much bigger droop, more open lids.
+		expect(L("disappointed").gaze[1] - L("sleepy").gaze[1]).toBeGreaterThanOrEqual(0.07);
+		expect(L("disappointed").slant[0] - L("sleepy").slant[0]).toBeGreaterThanOrEqual(8);
+		expect(L("disappointed").open - L("sleepy").open).toBeGreaterThanOrEqual(0.25);
+		// Calm vs sleeping: a different shape, with blush.
+		expect(L("calm").shape).not.toBe(L("sleeping").shape);
+		expect(L("calm").blush).toBe(true);
+		expect(L("sleeping").blush).toBe(false);
+		expect(L("calm").colour).not.toBe(L("sleeping").colour);
 	});
 	test("a few have their own colour, the rest keep the tint", () => {
 		for (const s of ["angry", "disgusted", "calm", "dizzy"] as const) expect(lookFor(s, TINTS.high).colour).not.toBe(TINTS.high);

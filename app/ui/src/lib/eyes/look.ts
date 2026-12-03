@@ -208,8 +208,8 @@ export function lookFor(state: EyeState, tint: string, hover = 1): Look {
 			// Soft closed arcs, a gentle bow of the head, blush and a warm ring.
 			return { ...base, shape: "arc", scale: 1.04, tilt: -7, gaze: [0, 0.04], blush: true, ring: true };
 		case "calm":
-			// Peaceful: closed, relaxed crescents, a touch bigger, dim and green-teal.
-			return { ...base, shape: "crescent", scale: 1.1, gaze: [0, -0.02], glow: 0.65 };
+			// Peaceful: a soft closed-eye smile (arcs), faint blush, dim and green-teal; not Sleeping's flat lines.
+			return { ...base, shape: "arc", scale: 1.06, gaze: [0, 0.02], blush: true, glow: 0.7 };
 		case "laughing":
 			// Squeezed-shut arcs, tilted back, bouncing.
 			return { ...base, shape: "arc", scale: 1.14, tilt: 6, gaze: [0, -0.04], blush: true, loop: "bounce" };
@@ -217,8 +217,8 @@ export function lookFor(state: EyeState, tint: string, hover = 1): Look {
 			// Awe: huge eyes, gaze up, a ring, extra glow.
 			return { ...base, scale: 1.26, gaze: [0, -0.14], ring: true, glow: 1 };
 		case "determined":
-			// Set jaw: lids level and low, steady gaze ahead, a little bigger and bright.
-			return { ...base, scale: 1.06, open: 0.64, slant: [-9, 9], gaze: [0, -0.02], glow: 1 };
+			// Set jaw: firm angled brows, eyes wide open, gaze straight ahead, a little bigger and bright.
+			return { ...base, scale: 1.06, open: 0.85, slant: [-15, 15], gaze: [0, 0], glow: 1 };
 		case "nervous":
 			// Smaller eyes, brows up, glancing aside, a bead of sweat.
 			return { ...base, scale: 0.95, tilt: 3, open: 0.9, slant: [8, -8], gaze: [-0.15, -0.04], sweat: true };
@@ -226,8 +226,8 @@ export function lookFor(state: EyeState, tint: string, hover = 1): Look {
 			// Caring: brows up and in, a soft head tilt toward you, blush.
 			return { ...base, scale: 1.04, tilt: 8, open: 0.88, slant: [10, -10], gaze: [0.05, 0.05], blush: true };
 		case "disappointed":
-			// Heavy lids, a long look down, a sag at the outer corners.
-			return { ...base, scales: [1, 0.94], open: 0.55, slant: [9, -9], gaze: [0.02, 0.15] };
+			// A long look down and a clear droop at the outer corners, lids only slightly lowered.
+			return { ...base, scales: [1, 0.94], open: 0.72, slant: [15, -15], gaze: [0.02, 0.19] };
 		case "frustrated":
 			// Annoyed and worn out: low lids, one eye smaller, the pair tilted, a bead of sweat.
 			return { ...base, tilt: 5, scales: [1.04, 0.94], open: 0.5, slant: [-15, 15], gaze: [-0.1, 0.1], sweat: true };

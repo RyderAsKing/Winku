@@ -155,6 +155,9 @@ describe("the everyday emotions", () => {
 		expect(L("sleeping").blush).toBe(false);
 		expect(L("calm").colour).not.toBe(L("sleeping").colour);
 	});
+	test("sleeping keeps the resting colour, so a chosen eye colour stays when it dozes off", () => {
+		expect(lookFor("sleeping", "#B6FF3B").colour).toBe("#B6FF3B");
+	});
 	test("a few have their own colour, the rest keep the tint", () => {
 		for (const s of ["angry", "disgusted", "calm", "dizzy"] as const) expect(lookFor(s, TINTS.high).colour).not.toBe(TINTS.high);
 		for (const s of ["scared", "sorry", "grateful", "laughing", "amazed", "determined", "nervous", "sympathetic", "disappointed", "frustrated", "sleepy"] as const) expect(lookFor(s, TINTS.high).colour).toBe(TINTS.high);

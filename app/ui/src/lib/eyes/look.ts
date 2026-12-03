@@ -111,7 +111,6 @@ const STATE_COLOURS: Partial<Record<EyeState, string>> = {
 	speaking: "#C9B8FF",
 	error: "#FF8B82",
 	cleared: "#E7FFFB",
-	sleeping: "#8ED8D3",
 	drawing: "#C8F27A",
 	// A few feelings have a colour of their own; the rest keep the resting tint.
 	angry: "#FF6F61",

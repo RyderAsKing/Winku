@@ -69,7 +69,7 @@ A new activity clears any mood, so activity beats moods in practice. A look flas
 | Surprised, then happy | off to the pointer, and there | Bring Winku here | for the trip, then 1.1 s | idle → idle |
 | Embarrassed (blush) | being picked up | dragging the pill (Blush when held) | while held | idle → idle |
 | Sleepy (with a yawn) | tired | late at night (23:00–05:00) or 3 h into a session, now and then (at most every 20 min), in place of a micro-face; stacks on the context lids | 2.8 s | idle → idle |
-| Sleeping | asleep | idle 10 min, when Sleep when idle is on | until woken | idle → surprised blink |
+| Sleeping | asleep: crescents in the resting colour, slow breathing, "z z z" drifting up | idle 10 min, when Sleep when idle is on | until woken | idle → surprised blink |
 | Surprised blink | waking up | any touch while asleep | 0.6 s | sleeping → idle |
 | Curious, squint, double blink | idle micro-faces (Lively) | about once a minute | about 1 s | idle → idle |
 | Hover | you rest the pointer on the pill | hover for 0.25 s | while it rests there | idle → idle |

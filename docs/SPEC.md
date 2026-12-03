@@ -87,7 +87,7 @@ The design language comes from the user's research page (https://always-on-eyes-
 | Nervous | (as the mood) held while Winku waits on you | a risky-action permission prompt is open |
 | Error | inward slant, coral `#FF8B82`, tiny tear | network, auth or model failure, a failed action |
 | Cleared | wipe blink, then wide and bright | clear context |
-| Sleeping | thin crescents, slow breathing | idle for a long time |
+| Sleeping | thin crescents in the resting colour, slow breathing, and a soft "z z z" drifting up beside the right eye (both CSS animations, off under reduced motion) | idle for a long time |
 | Noted | small blink | a memory was saved |
 | Drawing | lime `#C8F27A`; one eye grows like a magnifier and the pair follows a point as it plots, while bars of dots rise one after another along the bar, hold, and fade | the model is writing a visual |
 

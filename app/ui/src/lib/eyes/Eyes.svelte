@@ -470,6 +470,7 @@
 	bind:this={root}
 	class:still={reduceMotion || (hoverStill && expression === "hover")}
 	class:slow
+	class:asleep={expression === "sleeping"}
 	style:width="{width}px"
 	style:height="{box}px"
 	style:--c={look.colour}
@@ -585,6 +586,12 @@
 		</div>
 	</div>
 
+	{#if expression === "sleeping" && !reduceMotion}
+		<div class="zzz" style:left="{spacing + box * 0.82}px" style:--size="{eyeSize}px" aria-hidden="true">
+			<span>z</span><span>z</span><span>z</span>
+		</div>
+	{/if}
+
 	<div class="blush" class:on={look.blush} style:--size="{eyeSize}px" aria-hidden="true">
 		<span style:left="{box / 2 - eyeSize * 0.45}px"></span>
 		<span style:left="{spacing + box / 2 + eyeSize * 0.45}px"></span>
@@ -667,6 +674,61 @@
 	.still rect,
 	.still path {
 		transition: none;
+	}
+
+	/* Asleep: the pair breathes slowly (its own scale, so it adds to any transform). */
+	.asleep:not(.still) .glancer {
+		animation: breathe 4.2s ease-in-out infinite;
+	}
+	@keyframes breathe {
+		0%,
+		100% {
+			scale: 1;
+			translate: 0 0;
+		}
+		50% {
+			scale: 1.045 1.08;
+			translate: 0 1px;
+		}
+	}
+	/* Three small z's drift up and fade beside the right eye, one after another. */
+	.zzz {
+		position: absolute;
+		top: 0;
+		pointer-events: none;
+	}
+	.zzz span {
+		position: absolute;
+		left: 0;
+		top: calc(var(--size) * 0.1);
+		font: 800 calc(var(--size) * 0.42) / 1 var(--font, system-ui);
+		color: var(--c);
+		opacity: 0;
+		text-shadow: 0 0 6px var(--c);
+		animation: zfloat 3.6s ease-out infinite;
+	}
+	.zzz span:nth-child(2) {
+		animation-delay: 1.2s;
+		font-size: calc(var(--size) * 0.52);
+	}
+	.zzz span:nth-child(3) {
+		animation-delay: 2.4s;
+		font-size: calc(var(--size) * 0.62);
+	}
+	@keyframes zfloat {
+		0% {
+			opacity: 0;
+			translate: 0 0;
+			rotate: -8deg;
+		}
+		20% {
+			opacity: 0.85;
+		}
+		100% {
+			opacity: 0;
+			translate: calc(var(--size) * 0.35) calc(var(--size) * -0.75);
+			rotate: 10deg;
+		}
 	}
 
 	.blush span {

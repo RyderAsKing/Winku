@@ -7,6 +7,7 @@
 // micro-emotion on the resting pill, follows the pointer and glances at the caret. All of it
 // is one-off timers, never loops, and off while asleep, hidden, under a fullscreen app or with
 // reduced motion. One-off reactions (noted, yawn, wipe) always play because they mark events.
+import { untrack } from "svelte";
 import type { Mood } from "../../../../../engine/src/protocol.ts";
 import { gazeToward } from "./gaze.ts";
 import { afterReply, type EyeState, HeartsGate, type MoodLook, moodLook } from "./look.ts";
@@ -150,12 +151,16 @@ export class EyeController {
 
 	/** Applies Settings > Eyes. */
 	configure(fx: EffectSettings) {
-		this.#effects = fx.effects;
-		this.#hidden = fx.hidden;
-		this.#followPointer = fx.followPointer;
-		this.#lookAtTyping = fx.lookAtTyping;
-		if (!this.lively || !fx.lookAtTyping) this.#resetGaze();
-		this.#rearm();
+		// A command, not a reading: callers may run it inside effects, and it reads and writes the
+		// eyes' own state, so none of that may subscribe the caller.
+		untrack(() => {
+			this.#effects = fx.effects;
+			this.#hidden = fx.hidden;
+			this.#followPointer = fx.followPointer;
+			this.#lookAtTyping = fx.lookAtTyping;
+			if (!this.lively || !fx.lookAtTyping) this.#resetGaze();
+			this.#rearm();
+		});
 	}
 
 	/** A fullscreen app took or gave back focus (the shell hides the pill then). */

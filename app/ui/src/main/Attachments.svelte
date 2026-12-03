@@ -136,7 +136,7 @@
 	   take this off". */
 	.chip:not(:disabled):hover {
 		filter: none;
-		box-shadow: inset 0 0 0 999px rgb(255 255 255 / 0.07);
+		box-shadow: inset 0 0 0 999px rgb(var(--ink) / 0.07);
 	}
 	.chip:hover .name {
 		color: var(--text);
@@ -297,7 +297,7 @@
 	}
 	.shot:hover .x,
 	.quote .x:hover {
-		background: rgb(255 255 255 / 0.12);
+		background: rgb(var(--ink) / 0.12);
 	}
 	.x:not(:disabled):hover {
 		filter: none;

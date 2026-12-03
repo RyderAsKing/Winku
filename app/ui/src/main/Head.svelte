@@ -298,6 +298,10 @@
 		/* Half the pill's height, in px: a bar that grows taller keeps the same corners. */
 		border-radius: var(--radius);
 		background: radial-gradient(ellipse 72% 72% at 50% 28%, var(--face-hi), var(--face-lo));
+		/* A theme's rim and inner glow; Midnight has none. */
+		box-shadow:
+			inset 0 0 0 1px var(--rim),
+			inset 0 0 16px var(--rim-glow);
 		/* Closing eases in and finishes before the shell trims the window (App.svelte, 240 ms). */
 		transition:
 			width 190ms cubic-bezier(0.4, 0, 0.6, 1),
@@ -466,7 +470,7 @@
 	}
 	textarea::-webkit-scrollbar-thumb {
 		border: 0;
-		background: rgb(255 255 255 / 0.2);
+		background: rgb(var(--ink) / 0.2);
 	}
 	textarea::placeholder {
 		color: var(--muted);

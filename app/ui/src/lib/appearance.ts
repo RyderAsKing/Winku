@@ -1,0 +1,175 @@
+// Themes and eye colour (SPEC §4). Pure logic: no DOM, so it is tested directly. The DOM side
+// (setting the variables on <html>) is in appearance.svelte.ts.
+import type { ThinkingLevel } from "../../../../engine/src/protocol.ts";
+import { TINTS } from "./eyes/look.ts";
+
+export const THEME_IDS = ["midnight", "graphite", "snow", "ocean", "rose", "forest"] as const;
+export type ThemeId = (typeof THEME_IDS)[number];
+
+export const EYE_COLOUR_IDS = ["level", "cyan", "lime", "amber", "pink", "violet", "white", "red", "custom"] as const;
+export type EyeColourId = (typeof EYE_COLOUR_IDS)[number];
+
+export const DEFAULT_THEME: ThemeId = "midnight";
+export const DEFAULT_CUSTOM_COLOUR = "#5EF6F0";
+
+/** The few colours a theme is made of; the rest of its variables are derived from these. */
+export interface ThemeSpec {
+	label: string;
+	/** A light face: the eyes are darkened to stay visible on it. */
+	light: boolean;
+	hi: string;
+	lo: string;
+	panel: string;
+	raised: string;
+	text: string;
+	muted: string;
+	faint: string;
+	accent: string;
+	onAccent: string;
+	error: string;
+	/** Rim and inner glow of the pill; "transparent" for none. */
+	rim: string;
+	rimGlow: string;
+}
+
+export const THEMES: Record<ThemeId, ThemeSpec> = {
+	// Today's look. Its variables are the defaults in theme.css, so none are set for it.
+	midnight: { label: "Midnight", light: false, hi: "#181b22", lo: "#07080c", panel: "#0c0e13", raised: "#151820", text: "#f4f1ea", muted: "#aaaeb9", faint: "#979daa", accent: "#5ef6f0", onAccent: "#041314", error: "#ff8b82", rim: "transparent", rimGlow: "transparent" },
+	graphite: { label: "Graphite", light: false, hi: "#2c2f36", lo: "#16181c", panel: "#1c1e23", raised: "#272a31", text: "#f3f2ef", muted: "#b9bdc6", faint: "#a6abb7", accent: "#8fe9f0", onAccent: "#041314", error: "#ff9a92", rim: "rgb(255 255 255 / 0.12)", rimGlow: "rgb(255 255 255 / 0.04)" },
+	snow: { label: "Snow", light: true, hi: "#fbfcfe", lo: "#e4e9f1", panel: "#f3f5f9", raised: "#ffffff", text: "#1a1d24", muted: "#475062", faint: "#566074", accent: "#0b6e78", onAccent: "#ffffff", error: "#b3261e", rim: "rgb(20 30 50 / 0.18)", rimGlow: "rgb(255 255 255 / 0.6)" },
+	ocean: { label: "Ocean", light: false, hi: "#17304a", lo: "#07131f", panel: "#0a1826", raised: "#12293c", text: "#eaf4fb", muted: "#a9c0d1", faint: "#95aec2", accent: "#6fd3ff", onAccent: "#04131c", error: "#ff9188", rim: "rgb(111 211 255 / 0.28)", rimGlow: "rgb(111 211 255 / 0.1)" },
+	rose: { label: "Rose", light: false, hi: "#32192a", lo: "#14090f", panel: "#1a0e15", raised: "#2a1822", text: "#fbeff3", muted: "#d0b1bd", faint: "#bd9caa", accent: "#ff9ec0", onAccent: "#1a0610", error: "#ff9a8f", rim: "rgb(255 158 192 / 0.28)", rimGlow: "rgb(255 158 192 / 0.1)" },
+	forest: { label: "Forest", light: false, hi: "#183024", lo: "#08130c", panel: "#0c1810", raised: "#162b1e", text: "#eef6ee", muted: "#b1c6b4", faint: "#9cb2a0", accent: "#8fe6a0", onAccent: "#04140a", error: "#ff9a8f", rim: "rgb(143 230 160 / 0.28)", rimGlow: "rgb(143 230 160 / 0.1)" },
+};
+
+export function themeOf(id: string | undefined | null): ThemeId {
+	return (THEME_IDS as readonly string[]).includes(id ?? "") ? (id as ThemeId) : DEFAULT_THEME;
+}
+
+/** The CSS variables a theme sets on <html>. Midnight sets none: theme.css holds its values. */
+export function themeVars(id: ThemeId): Record<string, string> {
+	if (id === "midnight") return {};
+	const t = THEMES[id];
+	const ink = t.light ? "0 0 0" : "255 255 255";
+	return {
+		"--face-hi": t.hi,
+		"--face-lo": t.lo,
+		"--panel": t.panel,
+		"--panel-raised": t.raised,
+		"--text": t.text,
+		"--muted": t.muted,
+		"--faint": t.faint,
+		"--accent": t.accent,
+		"--focus": t.accent,
+		"--on-accent": t.onAccent,
+		"--error": t.error,
+		"--on-error": t.light ? "#ffffff" : "#1a0605",
+		"--ink": ink,
+		"--surface-rgb": hexTriplet(t.panel),
+		"--code-bg": t.light ? "rgb(0 0 0 / 0.06)" : "rgb(0 0 0 / 0.32)",
+		"--menu": t.raised,
+		"--rim": t.rim,
+		"--rim-glow": t.rimGlow,
+		"--field": t.light ? "#ffffff" : t.raised,
+		"--nav": t.lo,
+		"--line": `rgb(${ink} / ${t.light ? 0.12 : 0.1})`,
+		"--line-strong": `rgb(${ink} / ${t.light ? 0.24 : 0.22})`,
+		"--side": t.lo,
+	};
+}
+
+/** Inline style text for one theme, to preview it beside others (the gallery). */
+export function themeStyle(id: ThemeId): string {
+	return Object.entries(themeVars(id))
+		.map(([k, v]) => `${k}:${v}`)
+		.join(";");
+}
+
+// ── colour maths ──
+
+const HEX = /^#[0-9a-f]{6}$/i;
+export const isHexColour = (v: unknown): v is string => typeof v === "string" && HEX.test(v);
+
+/** A good `#RRGGBB` (upper-cased) or the default. */
+export function customColourOf(v: unknown): string {
+	return isHexColour(v) ? v.toUpperCase() : DEFAULT_CUSTOM_COLOUR;
+}
+
+function rgb(hex: string): [number, number, number] {
+	const n = Number.parseInt(hex.slice(1), 16);
+	return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function hexTriplet(hex: string): string {
+	return rgb(hex).join(" ");
+}
+function toHex(c: [number, number, number]): string {
+	return `#${c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+}
+
+/** WCAG relative luminance of `#RRGGBB`. */
+export function luminance(hex: string): number {
+	const [r, g, b] = rgb(hex).map((v) => {
+		const s = v / 255;
+		return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+	}) as [number, number, number];
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast ratio of two `#RRGGBB` colours, 1–21. */
+export function contrast(a: string, b: string): number {
+	const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+	return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Darkens `colour` toward black, keeping its hue, until it has `min` contrast with `face`. */
+export function darkenFor(colour: string, face: string, min = 3): string {
+	if (!isHexColour(colour) || !isHexColour(face)) return colour;
+	const c = rgb(colour);
+	for (let k = 1; k >= 0; k -= 0.04) {
+		const out = toHex([c[0] * k, c[1] * k, c[2] * k]);
+		if (contrast(out, face) >= min) return out;
+	}
+	return "#000000";
+}
+
+/** How a colour is drawn on a theme's face: unchanged on dark faces, darkened on light ones. */
+export function onFace(colour: string, theme: ThemeId): string {
+	const t = THEMES[theme];
+	return t.light ? darkenFor(colour, t.lo) : colour;
+}
+
+// ── eye colour ──
+
+export const FIXED_COLOURS = {
+	cyan: "#5EF6F0",
+	lime: "#A8F54A",
+	amber: "#FFC24A",
+	pink: "#FF8AD0",
+	violet: "#B79CFF",
+	white: "#F4F7FA",
+	red: "#FF4D5E",
+} as const;
+
+export const EYE_COLOUR_LABELS: Record<EyeColourId, string> = {
+	level: "By thinking level",
+	cyan: "Cyan",
+	lime: "Lime",
+	amber: "Amber",
+	pink: "Pink",
+	violet: "Violet",
+	white: "White",
+	red: "Red",
+	custom: "Custom",
+};
+
+export function eyeColourOf(id: string | undefined | null): EyeColourId {
+	return (EYE_COLOUR_IDS as readonly string[]).includes(id ?? "") ? (id as EyeColourId) : "level";
+}
+
+/** The resting tint: by thinking level (today's behaviour), a fixed colour, or the custom one. State colours are not touched. */
+export function restingTint(level: ThinkingLevel, choice?: string | null, custom?: string | null): string {
+	const id = eyeColourOf(choice);
+	if (id === "level") return TINTS[level];
+	if (id === "custom") return customColourOf(custom);
+	return FIXED_COLOURS[id];
+}

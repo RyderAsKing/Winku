@@ -38,6 +38,8 @@
 	import Switch from "../lib/Switch.svelte";
 	import { duplicates } from "../lib/hotkey.ts";
 	import "../lib/theme.css";
+	import { applyAppearance } from "../lib/appearance.svelte.ts";
+	import LookPicker from "../lib/eyes/LookPicker.svelte";
 	import { defaultSettings } from "../lib/defaults.ts";
 	import type { Settings } from "../lib/settings.ts";
 	import {
@@ -72,6 +74,8 @@
 	const ALL_LEVELS: ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 	let settings = $state<Settings | null>(null);
+	// The theme applies to this window too, live.
+	$effect(() => applyAppearance(settings?.eyes));
 	let hasKey = $state(false);
 	let providers: ProviderInfo[] = $state([]);
 	let models: ModelInfo[] = $state([]);
@@ -1587,6 +1591,10 @@
 						<Switch label="Hide the eyes" checked={settings.eyes.hidden} onchange={(v) => save({ eyes: { ...settings!.eyes, hidden: v } })} />
 					</div>
 				</div>
+				<h3>Look</h3>
+				<div class="group">
+					<LookPicker eyes={settings.eyes} onchange={(patch) => save({ eyes: { ...settings!.eyes, ...patch } }, 120)} />
+				</div>
 			{:else if page === "schedules"}
 				{#if tasks.length === 0}
 					<p class="empty">Nothing scheduled. Ask Winku to remind you, check something every few minutes, or tell you when something happens.</p>
@@ -1657,8 +1665,8 @@
 	:global(:root) {
 		--panel: #0b0c10;
 		--panel-raised: #15171c;
-		--line: rgb(255 255 255 / 0.075);
-		--line-strong: rgb(255 255 255 / 0.12);
+		--line: rgb(var(--ink) / 0.075);
+		--line-strong: rgb(var(--ink) / 0.12);
 		--field: #121419;
 	}
 	:global(body) {
@@ -1667,7 +1675,7 @@
 	}
 	:global(*) {
 		scrollbar-width: thin;
-		scrollbar-color: rgb(255 255 255 / 0.16) transparent;
+		scrollbar-color: rgb(var(--ink) / 0.16) transparent;
 	}
 	.shell {
 		display: grid;
@@ -1681,7 +1689,7 @@
 		flex-direction: column;
 		padding: 18px 12px 14px;
 		border-right: 1px solid var(--line);
-		background: #08090c;
+		background: var(--nav);
 		overflow-y: auto;
 	}
 	.brand {
@@ -1736,11 +1744,11 @@
 			color 120ms ease;
 	}
 	nav button:hover {
-		background: rgb(255 255 255 / 0.04);
+		background: rgb(var(--ink) / 0.04);
 		color: var(--text);
 	}
 	nav button.current {
-		background: rgb(255 255 255 / 0.075);
+		background: rgb(var(--ink) / 0.075);
 		color: var(--text);
 		font-weight: 500;
 	}
@@ -1806,7 +1814,7 @@
 	.group {
 		border: 1px solid var(--line);
 		border-radius: 10px;
-		background: rgb(255 255 255 / 0.018);
+		background: rgb(var(--ink) / 0.018);
 	}
 	.row {
 		display: flex;
@@ -1865,7 +1873,7 @@
 		text-wrap: pretty;
 	}
 	.foot {
-		background: rgb(255 255 255 / 0.02);
+		background: rgb(var(--ink) / 0.02);
 		border-radius: 0 0 10px 10px;
 	}
 	.status {
@@ -1875,7 +1883,7 @@
 		font-size: 12px;
 	}
 	.confirm {
-		background: rgb(255 139 130 / 0.06);
+		background: color-mix(in srgb, var(--error) 6%, transparent);
 	}
 	.group.spaced {
 		margin-top: 24px;
@@ -1895,7 +1903,7 @@
 		width: 6px;
 		height: 6px;
 		border-radius: 50%;
-		background: rgb(255 255 255 / 0.1);
+		background: rgb(var(--ink) / 0.1);
 		transition: background-color 80ms linear;
 	}
 	/* Listening teal, the eyes' colour while you talk. */
@@ -2059,13 +2067,13 @@
 	}
 	input:hover,
 	textarea:hover {
-		border-color: rgb(255 255 255 / 0.2);
+		border-color: rgb(var(--ink) / 0.2);
 	}
 	/* The border and a soft ring are the focus mark; an outline as well would double it. */
 	input:focus,
 	textarea:focus {
-		border-color: rgb(94 246 240 / 0.7);
-		box-shadow: 0 0 0 3px rgb(94 246 240 / 0.12);
+		border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
 	}
 	input:focus-visible,
 	textarea:focus-visible {
@@ -2087,7 +2095,7 @@
 		padding: 0 12px;
 		border-radius: 7px;
 		border: 1px solid var(--line-strong);
-		background: rgb(255 255 255 / 0.04);
+		background: rgb(var(--ink) / 0.04);
 		color: var(--text);
 		font-size: 12.5px;
 		font-weight: 500;
@@ -2098,28 +2106,28 @@
 			border-color 120ms ease;
 	}
 	.btn:hover:not(:disabled) {
-		background: rgb(255 255 255 / 0.08);
-		border-color: rgb(255 255 255 / 0.2);
+		background: rgb(var(--ink) / 0.08);
+		border-color: rgb(var(--ink) / 0.2);
 	}
 	.btn.primary {
 		border-color: transparent;
 		background: var(--accent);
-		color: #041314;
+		color: var(--on-accent);
 		font-weight: 600;
 		padding: 0 16px;
 	}
 	.btn.primary:hover:not(:disabled) {
-		background: #8af9f5;
+		background: color-mix(in srgb, var(--accent), white 22%);
 		border-color: transparent;
 	}
 	.btn.danger {
 		border-color: transparent;
 		background: var(--error);
-		color: #1a0605;
+		color: var(--on-error);
 		font-weight: 600;
 	}
 	.btn.danger:hover:not(:disabled) {
-		background: #ffa59e;
+		background: color-mix(in srgb, var(--error), white 22%);
 		border-color: transparent;
 	}
 	.btn.ghost {
@@ -2128,7 +2136,7 @@
 		color: var(--muted);
 	}
 	.btn.ghost:hover:not(:disabled) {
-		background: rgb(255 255 255 / 0.05);
+		background: rgb(var(--ink) / 0.05);
 		color: var(--text);
 	}
 	button:disabled {
@@ -2260,8 +2268,8 @@
 		margin-bottom: 12px;
 		padding: 12px 16px;
 		border-radius: 10px;
-		border: 1px solid rgb(255 139 130 / 0.4);
-		background: rgb(255 139 130 / 0.06);
+		border: 1px solid color-mix(in srgb, var(--error) 40%, transparent);
+		background: color-mix(in srgb, var(--error) 6%, transparent);
 	}
 	.notice p {
 		flex: 1;

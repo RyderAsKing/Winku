@@ -9,7 +9,9 @@ import type {
 } from "../../../../engine/src/protocol.ts";
 import { pathsText, toAttachment } from "../lib/dropimage.ts";
 import { EyeController } from "../lib/eyes/controller.svelte.ts";
-import { lidFor, saysThanks, TINTS } from "../lib/eyes/look.ts";
+import { applyAppearance } from "../lib/appearance.svelte.ts";
+import { restingTint } from "../lib/appearance.ts";
+import { lidFor, saysThanks } from "../lib/eyes/look.ts";
 import type { Settings } from "../lib/settings.ts";
 import {
 	type DownloadProgress,
@@ -174,7 +176,7 @@ export class MainState {
 	/** The current reply holds a visual: its bubble is Wide and stays until dismissed (SPEC §3). */
 	readonly holdsVisual: boolean = $derived((this.reply?.visuals?.length ?? 0) > 0);
 	readonly thinking: ThinkingLevel = $derived(this.ready?.thinking ?? this.settings?.main?.thinking ?? "medium");
-	readonly tint: string = $derived(TINTS[this.thinking]);
+	readonly tint: string = $derived(restingTint(this.thinking, this.settings?.eyes.eyeColour, this.settings?.eyes.customColour));
 	readonly lid: number = $derived(lidFor(this.contextPercent));
 	readonly dims: Dims = $derived(dimsFor(this.settings?.eyes.size, typeof screen === "undefined" ? Infinity : screen.availWidth));
 	/** The conversation before the current reply: what scrolling back in the bubble shows. */
@@ -526,6 +528,7 @@ export class MainState {
 
 	#onSettings(settings: Settings) {
 		this.settings = settings;
+		applyAppearance(settings.eyes);
 		void shell.secretPresent().then((has) => {
 			this.hasKey = has;
 		});

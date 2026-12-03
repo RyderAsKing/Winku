@@ -176,6 +176,7 @@ Owned by the shell (`app/src-tauri/src/settings.rs`); the TypeScript mirror is `
   },
   "leaderKey": null,                      // e.g. "F13"; replaces Ctrl+Alt in every binding
   "eyes": { "hidden": false, "size": "small", "positions": {},   // size: small | medium | large; positions keyed by monitor-layout signature
+            "hideOnFullscreen": "screen",                           // screen (only a fullscreen app on the pill's own monitor) | any | never
             "autoCollapse": true,                                   // fold the open bar to the pill after collapseSeconds idle
             "collapseSeconds": 30 },                                // 5-1800; out of range reads as 30
   "voice": { "stt": "moonshine-base", "tts": "supertonic", "ttsVoice": 5, "ttsSteps": 8, "ttsSpeed": 1.05, "osVoice": null, "reply": "mirror", "say": "enough", "listeningPaused": false },

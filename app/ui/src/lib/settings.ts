@@ -36,6 +36,8 @@ export interface Settings {
 	leaderKey: string | null;
 	eyes: {
 		hidden: boolean;
+		/** Which fullscreen apps hide the pill: only one on its own monitor (default), any, or never. */
+		hideOnFullscreen: "screen" | "any" | "never";
 		size: EyeSize;
 		positions: Record<string, { x: number; y: number }>;
 		/** Fold the open bar to the pill after `collapseSeconds` with nothing happening (SPEC §3). */

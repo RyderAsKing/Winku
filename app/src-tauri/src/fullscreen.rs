@@ -8,12 +8,44 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
-/// Whether a fullscreen app has focus right now.
+/// The last report: a fullscreen app has focus, and on which monitor when known (X11 and macOS
+/// don't say).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Seen {
+    pub on: bool,
+    pub monitor: Option<Bounds>,
+}
+
+static SEEN: Mutex<Seen> = Mutex::new(Seen {
+    on: false,
+    monitor: None,
+});
+
+/// Whether the pill should hide for what was seen, per `eyes.hideOnFullscreen`: `"never"`;
+/// `"any"` monitor; or `"screen"`, only a fullscreen app on the pill's own monitor (a monitor
+/// that isn't known, or a pill not placed yet, counts as the pill's). `pill`: its centre, physical px.
+pub fn hides(policy: &str, seen: Seen, pill: Option<(f64, f64)>) -> bool {
+    if !seen.on || policy == "never" {
+        return false;
+    }
+    if policy == "any" {
+        return true;
+    }
+    match (seen.monitor, pill) {
+        (Some(m), Some((x, y))) => {
+            x >= m.left as f64 && x < m.right as f64 && y >= m.top as f64 && y < m.bottom as f64
+        }
+        _ => true,
+    }
+}
+
+/// Whether the pill is hiding for a fullscreen app right now (its animations and polling stop too).
 pub fn active() -> bool {
     ACTIVE.load(Ordering::SeqCst)
 }
@@ -46,6 +78,24 @@ pub fn is_fullscreen(class: &str, own: bool, window: Bounds, monitor: Bounds) ->
         && window.bottom >= monitor.bottom
 }
 
+/// Records a report from the platform watcher and decides again.
+fn seen(app: &AppHandle, now: Seen) {
+    *SEEN.lock().unwrap_or_else(|e| e.into_inner()) = now;
+    refresh(app);
+}
+
+/// Decides again whether the pill hides: after a report, a change of the setting, or the pill
+/// moving to another monitor.
+pub fn refresh(app: &AppHandle) {
+    let now = *SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let policy = app
+        .state::<crate::settings::Store>()
+        .get()
+        .eyes
+        .hide_on_fullscreen;
+    changed(app, hides(&policy, now, crate::window::pill_centre(app)));
+}
+
 /// Records a change and re-applies the pill's visibility on the main thread.
 fn changed(app: &AppHandle, fullscreen: bool) {
     if ACTIVE.swap(fullscreen, Ordering::SeqCst) == fullscreen {
@@ -59,14 +109,21 @@ fn changed(app: &AppHandle, fullscreen: bool) {
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     crate::platform::watch_foreground(Box::new(move |class, own, window, monitor| {
-        changed(&app, is_fullscreen(class, own, window, monitor));
+        let on = is_fullscreen(class, own, window, monitor);
+        seen(
+            &app,
+            Seen {
+                on,
+                monitor: on.then_some(monitor),
+            },
+        );
     }));
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub fn start(app: &AppHandle) {
     let app = app.clone();
-    crate::platform::watch_fullscreen(Box::new(move |fullscreen| changed(&app, fullscreen)));
+    crate::platform::watch_fullscreen(Box::new(move |on| seen(&app, Seen { on, monitor: None })));
 }
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
@@ -82,6 +139,43 @@ mod tests {
         right: 1920,
         bottom: 1080,
     };
+
+    #[test]
+    fn by_default_only_a_fullscreen_app_on_the_pills_own_screen_hides_it() {
+        let left = Bounds {
+            left: -1708,
+            top: 384,
+            right: 0,
+            bottom: 1344,
+        };
+        let on_main = Seen {
+            on: true,
+            monitor: Some(MONITOR),
+        };
+        let pill_on_left = Some((-558.0, 480.0));
+        let pill_on_main = Some((1700.0, 900.0));
+        assert!(!hides("screen", on_main, pill_on_left));
+        assert!(hides("screen", on_main, pill_on_main));
+        let on_left = Seen {
+            on: true,
+            monitor: Some(left),
+        };
+        assert!(hides("screen", on_left, pill_on_left));
+        // Not knowing the monitor or the pill: hide, as before.
+        assert!(hides(
+            "screen",
+            Seen {
+                on: true,
+                monitor: None
+            },
+            pill_on_left
+        ));
+        assert!(hides("screen", on_main, None));
+        assert!(hides("any", on_main, pill_on_left));
+        assert!(!hides("never", on_main, pill_on_main));
+        assert!(!hides("screen", Seen::default(), pill_on_main));
+        assert!(!hides("any", Seen::default(), pill_on_main));
+    }
 
     #[test]
     fn covering_the_monitor_is_fullscreen() {

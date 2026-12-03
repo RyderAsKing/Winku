@@ -1,14 +1,20 @@
 // Decides what the eyes show. Activity comes from the engine and hotkeys; moods and the
 // cleared look are short transients; sleep comes from inactivity.
 //
-// Motion budget (SPEC §4): continuous loops and idle blinks/glances run only while the bar
-// is showing. With the bar hidden or the eyes asleep everything is still, so the resting pill
-// costs nothing. One-off reactions (noted, yawn, wipe) still play because they mark events.
+// Motion budget (SPEC §4). Battery saver: continuous loops and idle blinks/glances run only while
+// the bar is showing; with the bar hidden or the eyes asleep everything is still, so the resting
+// pill costs nothing. Lively (the default) also runs the idle blink, glance and a rare
+// micro-emotion on the resting pill, follows the pointer and glances at the caret. All of it
+// is one-off timers, never loops, and off while asleep, hidden, under a fullscreen app or with
+// reduced motion. One-off reactions (noted, yawn, wipe) always play because they mark events.
 import type { Mood } from "../../../../../engine/src/protocol.ts";
+import { gazeToward } from "./gaze.ts";
 import { afterReply, type EyeState, HeartsGate, type MoodLook, moodLook } from "./look.ts";
 
 export type Activity = "idle" | "listening" | "thinking" | "speaking" | "drawing" | "error";
-type Transient = MoodLook | "cleared";
+type Transient = MoodLook | "cleared" | "squint";
+/** A point in window px. */
+export type Point = { x: number; y: number };
 
 interface EyeHandle {
 	blink(): void;
@@ -17,6 +23,18 @@ interface EyeHandle {
 	yawn(): void;
 	wipe(): void;
 	giggle(): void;
+	/** Two quick blinks, for the idle micro-emotion. */
+	doubleBlink(): void;
+	/** Centre of the eyes in window px and the eye size, to aim the caret glance from. */
+	centre(): { x: number; y: number; size: number } | null;
+}
+
+/** The parts of Settings > Eyes the controller reads. */
+export interface EffectSettings {
+	effects: "lively" | "saver";
+	followPointer: boolean;
+	lookAtTyping: boolean;
+	hidden: boolean;
 }
 
 const SLEEP_AFTER_MS = 10 * 60_000;
@@ -30,7 +48,21 @@ const MOOD_MS: Record<MoodLook, number> = {
 	sad: 2400,
 	surprised: 1600,
 	pondering: 2000,
+	curious: 2200,
+	confused: 2400,
+	proud: 2200,
+	excited: 2000,
+	annoyed: 2200,
+	embarrassed: 2400,
+	bored: 2600,
+	wink: 1500,
 };
+
+/** Idle micro-emotions, about once a minute: a curious tilt, a tiny squint or a double blink. */
+const MICRO = ["curious", "squint", "double"] as const;
+const MICRO_MS = { curious: 1300, squint: 900 };
+/** How long the eyes keep looking at the caret, in ms. */
+const CARET_GLANCE_MS = 2500;
 
 export class EyeController {
 	activity: Activity = $state("idle");
@@ -38,21 +70,45 @@ export class EyeController {
 	sleeping = $state(false);
 	barVisible = $state(false);
 	reduceMotion = $state(false);
+	/** Gaze offset in eye-size units while glancing at the caret. */
+	gaze: [number, number] = $state([0, 0]);
+
+	#effects: "lively" | "saver" = $state("lively");
+	#hidden = $state(false);
+	#fullscreen = $state(false);
+	#followPointer = $state(true);
+	#lookAtTyping = true;
 
 	readonly state: EyeState = $derived(this.sleeping ? "sleeping" : (this.transient ?? this.activity));
 	/** Continuous loops allowed right now. */
 	readonly animate: boolean = $derived(this.barVisible && !this.sleeping && !this.reduceMotion);
 	/** Files are being dragged over Winku. */
 	dragging = $state(false);
-	/** The eyes may follow the pointer: awake, at rest or listening, and motion allowed. */
+	/** Lively effects allowed right now: the setting, eyes shown, no fullscreen app. */
+	readonly lively: boolean = $derived(this.#effects === "lively" && !this.#hidden && !this.#fullscreen);
+	/**
+	 * The eyes may follow the pointer: Lively with "Follow the pointer" on, awake, at rest or
+	 * listening, motion allowed, and not glancing at the caret.
+	 */
 	readonly follows: boolean = $derived(
-		!this.sleeping && !this.reduceMotion && !this.dragging && (this.state === "idle" || this.state === "listening"),
+		this.lively &&
+			this.#followPointer &&
+			!this.sleeping &&
+			!this.reduceMotion &&
+			!this.dragging &&
+			this.gaze[0] === 0 &&
+			this.gaze[1] === 0 &&
+			(this.state === "idle" || this.state === "listening"),
 	);
+	/** The eyes can react at all (not asleep, motion allowed): what the shell is told before it polls. */
+	readonly awake: boolean = $derived(!this.sleeping && !this.reduceMotion);
 
 	#handle: EyeHandle | undefined;
 	#transientTimer: ReturnType<typeof setTimeout> | undefined;
 	#sleepTimer: ReturnType<typeof setTimeout> | undefined;
 	#idleTimer: ReturnType<typeof setTimeout> | undefined;
+	#microTimer: ReturnType<typeof setTimeout> | undefined;
+	#gazeTimer: ReturnType<typeof setTimeout> | undefined;
 	#errorTimer: ReturnType<typeof setTimeout> | undefined;
 	readonly #hearts = new HeartsGate();
 	#tickles: number[] = [];
@@ -62,8 +118,11 @@ export class EyeController {
 		this.reduceMotion = query.matches;
 		query.addEventListener("change", (e) => {
 			this.reduceMotion = e.matches;
+			if (e.matches) this.#resetGaze();
+			this.#rearm();
 		});
 		this.touch();
+		this.#rearm();
 	}
 
 	attach(handle: EyeHandle | undefined) {
@@ -72,16 +131,44 @@ export class EyeController {
 
 	/** Any user interaction: wakes the eyes and restarts the sleep timer. */
 	touch() {
+		const wasAsleep = this.sleeping;
 		this.sleeping = false;
+		if (wasAsleep) this.#rearm();
 		clearTimeout(this.#sleepTimer);
 		this.#sleepTimer = setTimeout(() => {
-			if (this.activity === "idle") this.sleeping = true;
+			if (this.activity === "idle") {
+				this.sleeping = true;
+				this.#resetGaze();
+			}
 		}, SLEEP_AFTER_MS);
 	}
 
 	setBarVisible(visible: boolean) {
 		this.barVisible = visible;
 		this.#scheduleIdle();
+	}
+
+	/** Applies Settings > Eyes. */
+	configure(fx: EffectSettings) {
+		this.#effects = fx.effects;
+		this.#hidden = fx.hidden;
+		this.#followPointer = fx.followPointer;
+		this.#lookAtTyping = fx.lookAtTyping;
+		if (!this.lively || !fx.lookAtTyping) this.#resetGaze();
+		this.#rearm();
+	}
+
+	/** A fullscreen app took or gave back focus (the shell hides the pill then). */
+	setFullscreen(on: boolean) {
+		this.#fullscreen = on;
+		if (on) this.#resetGaze();
+		this.#rearm();
+	}
+
+	/** The text caret of the app being typed in: a brief glance at it. */
+	caretAt(at: Point) {
+		if (!this.lively || !this.#lookAtTyping || !this.awake) return;
+		this.#aim(at, CARET_GLANCE_MS);
 	}
 
 	setActivity(activity: Activity) {
@@ -183,17 +270,60 @@ export class EyeController {
 		this.transient = null;
 	}
 
-	/** Occasional slow blink or glance while idle with the bar showing. One-off timers, no loops. */
+	#aim(at: Point, holdMs: number) {
+		const c = this.#handle?.centre();
+		if (!c) return;
+		this.gaze = gazeToward(at.x - c.x, at.y - c.y, c.size);
+		clearTimeout(this.#gazeTimer);
+		this.#gazeTimer = setTimeout(() => this.#resetGaze(), holdMs);
+	}
+
+	#resetGaze() {
+		clearTimeout(this.#gazeTimer);
+		if (this.gaze[0] !== 0 || this.gaze[1] !== 0) this.gaze = [0, 0];
+	}
+
+	/** Re-arms the timers after a change of settings, sleep or fullscreen. */
+	#rearm() {
+		this.#scheduleIdle();
+		this.#scheduleMicro();
+	}
+
+	/** Idle blinks and glances are allowed: Lively anywhere, Battery saver only with the bar showing. */
+	get #idleAllowed(): boolean {
+		return !this.sleeping && !this.reduceMotion && (this.lively || this.barVisible);
+	}
+
+	/** Occasional blink or glance while idle. One-off timers, no loops; stops when not allowed. */
 	#scheduleIdle() {
 		clearTimeout(this.#idleTimer);
-		if (!this.barVisible || this.sleeping || this.reduceMotion || this.state !== "idle") return;
+		if (!this.#idleAllowed) return;
 		this.#idleTimer = setTimeout(
 			() => {
-				if (Math.random() < 0.75) this.#handle?.blink();
-				else this.#handle?.glance();
+				if (this.#idleAllowed && this.state === "idle") {
+					if (Math.random() < 0.75) this.#handle?.blink();
+					else this.#handle?.glance();
+				}
 				this.#scheduleIdle();
 			},
 			5000 + Math.random() * 7000,
+		);
+	}
+
+	/** Lively: about once a minute a small face. */
+	#scheduleMicro() {
+		clearTimeout(this.#microTimer);
+		if (!this.lively || this.sleeping || this.reduceMotion) return;
+		this.#microTimer = setTimeout(
+			() => {
+				if (this.lively && !this.sleeping && !this.reduceMotion && this.state === "idle") {
+					const pick = MICRO[Math.floor(Math.random() * MICRO.length)] ?? "double";
+					if (pick === "double") this.#handle?.doubleBlink();
+					else this.#flash(pick, MICRO_MS[pick]);
+				}
+				this.#scheduleMicro();
+			},
+			45_000 + Math.random() * 30_000,
 		);
 	}
 }

@@ -123,6 +123,8 @@ export function createMockShell(): ShellImpl {
 	let settings: Settings = defaultSettings();
 	const size = params.get("size");
 	if (size === "medium" || size === "large") settings = { ...settings, eyes: { ...settings.eyes, size } };
+	// ?effects=saver shows Battery saver (the motion check uses it).
+	if (params.get("effects") === "saver") settings = { ...settings, eyes: { ...settings.eyes, effects: "saver" } };
 	// ?left puts the pill on the left half of the screen, ?low in the lower part.
 	const layout = { alignRight: !params.has("left"), above: params.has("low"), room: !params.has("noroom") };
 	let hasKey = !params.has("connect");

@@ -18,6 +18,7 @@ import {
 	newId,
 	onDownloadProgress,
 	onEngine,
+	onCaret,
 	onSettingsChanged,
 	onTasksChanged,
 	onUi,
@@ -206,6 +207,7 @@ export class MainState {
 			onEngine((m) => this.#onEngine(m)),
 			onUi((e) => this.#onUi(e)),
 			onSettingsChanged((s) => this.#onSettings(s)),
+			onCaret((at) => this.eyes.caretAt(at)),
 			onDownloadProgress((p) => this.#onDownload(p)),
 			onTasksChanged((tasks) => {
 				this.tasks = tasks;
@@ -226,6 +228,7 @@ export class MainState {
 			.catch(() => {});
 		this.hasKey = hasKey;
 		this.settings = settings;
+		this.#applyEyeEffects(settings);
 		const layout = await shell.windowLayout().catch(() => null);
 		if (layout) this.layout = layout;
 	}
@@ -524,8 +527,14 @@ export class MainState {
 
 	// ── incoming ──
 
+	#applyEyeEffects(settings: Settings) {
+		const { effects, followPointer, lookAtTyping, hidden } = settings.eyes;
+		this.eyes.configure({ effects, followPointer, lookAtTyping, hidden });
+	}
+
 	#onSettings(settings: Settings) {
 		this.settings = settings;
+		this.#applyEyeEffects(settings);
 		void shell.secretPresent().then((has) => {
 			this.hasKey = has;
 		});
@@ -705,6 +714,9 @@ export class MainState {
 						this.arrived = false;
 					}, 700);
 				}
+				break;
+			case "fullscreen":
+				this.eyes.setFullscreen(event.active);
 				break;
 			case "hotkey_hint":
 				this.hotkeyHints = event.show;

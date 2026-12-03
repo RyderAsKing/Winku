@@ -249,6 +249,7 @@
 			animate={app.eyes.animate}
 			reduceMotion={app.eyes.reduceMotion}
 			{follow}
+			gaze={app.eyes.gaze}
 		/>
 		{#if (app.updateReady || waiting > 0) && !open}
 			<span class="badges">

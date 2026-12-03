@@ -1,5 +1,8 @@
 // Checks the eyes' motion budget (SPEC §4) in a real browser against the mock shell:
-//   - the resting pill runs no animations at all, so it costs nothing at idle;
+//   - Battery saver (`?effects=saver`): the resting pill runs no animations at all, so it costs
+//     nothing at idle;
+//   - Lively (the default): the resting pill may play one-off blinks and glances (and does, within
+//     about 15 s), but never an endless loop and never draws frames from script;
 //   - the open bar runs no endless loop while idle (blinks are one-off timers);
 //   - while a reply streams the speaking bounce runs, and it stops once the bar is hidden;
 //   - with "reduce motion" nothing loops, even while speaking;
@@ -72,7 +75,14 @@ async function streamReply(page) {
 
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}) });
 try {
-	for (const reducedMotion of ["no-preference", "reduce"]) {
+	for (const [reducedMotion, effects] of [
+		["no-preference", "saver"],
+		["reduce", "saver"],
+		["no-preference", "lively"],
+		["reduce", "lively"],
+	]) {
+		// Lively allows one-off timers on the resting pill, except with reduced motion.
+		const lively = effects === "lively" && reducedMotion !== "reduce";
 		const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion });
 		context.setDefaultTimeout(15000);
 		// Count every frame callback the page queues (the probe's own don't run through this).
@@ -83,16 +93,29 @@ try {
 		});
 		const page = await context.newPage();
 		page.on("pageerror", (e) => console.error("page error:", e.message));
-		await page.goto(baseURL);
+		await page.goto(`${baseURL}?effects=${effects}`);
 		const pill = page.getByRole("button", { name: "Open Winku" });
 		await pill.waitFor({ timeout: 60000 }); // the first load compiles the UI
-		const tag = reducedMotion === "reduce" ? " (reduce motion)" : "";
+		const tag = `${reducedMotion === "reduce" ? " (reduce motion)" : ""} [${effects}]`;
 
 		await page.waitForTimeout(1200); // let mount transitions finish
 		let anims = await running(page);
-		expect(`resting pill runs no animations${tag}`, anims.length === 0, anims);
+		if (lively) expect(`resting pill runs no endless loop${tag}`, !anims.some((a) => a.endless), anims);
+		else expect(`resting pill runs no animations${tag}`, anims.length === 0, anims);
 		let drawn = await frames(page);
 		expect(`resting pill draws no frames${tag}`, drawn === 0, drawn);
+
+		if (lively) {
+			// Lively blinks or glances on the resting pill every 5-12 s: one-off animations.
+			let seen = false;
+			const deadline = Date.now() + 15000;
+			while (!seen && Date.now() < deadline) {
+				seen = (await running(page)).length > 0;
+				if (!seen) await page.waitForTimeout(50);
+			}
+			expect(`resting pill blinks or glances on its own${tag}`, seen, null);
+			expect(`resting pill blink is not endless${tag}`, !(await running(page)).some((a) => a.endless), null);
+		}
 
 		await pill.click();
 		await page.getByRole("textbox", { name: "Message" }).waitFor();
@@ -116,7 +139,8 @@ try {
 		await pill.waitFor();
 		await page.waitForTimeout(3000); // the happy look after a reply, then back to rest
 		anims = await running(page);
-		expect(`pill is still again after a reply${tag}`, anims.length === 0, anims);
+		if (lively) expect(`pill has no endless loop after a reply${tag}`, !anims.some((a) => a.endless), anims);
+		else expect(`pill is still again after a reply${tag}`, anims.length === 0, anims);
 		drawn = await frames(page);
 		expect(`pill draws no frames after a reply${tag}`, drawn === 0, drawn);
 		await context.close();

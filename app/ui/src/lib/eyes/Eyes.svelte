@@ -25,12 +25,16 @@
 		reduceMotion?: boolean;
 		/** Where the eyes look, toward the pointer, in eye-size units (gaze.ts). On top of the look's own gaze. */
 		follow?: [number, number];
+		/** Extra gaze in eye-size units while glancing at the caret (Lively); used while the face is at rest. */
+		gaze?: [number, number];
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0] }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], gaze = [0, 0] }: Props = $props();
 
 	const uid = $props.id();
 	const look = $derived(lookFor(expression, tint));
+	// The caret glance only adds to the resting face, not to a state with its own pose.
+	const aim = $derived(expression === "idle" || expression === "squint" ? gaze : ([0, 0] as const));
 	const box = $derived((eyeSize * 108) / 68);
 	const width = $derived(spacing + box);
 	const loop = $derived(animate && !reduceMotion ? look.loop : "none");
@@ -161,6 +165,7 @@
 	// ── one-off animations ──
 	let blinkers: HTMLElement[] = $state([]);
 	let glancer: HTMLElement | undefined = $state();
+	let root: HTMLElement | undefined = $state();
 
 	function play(targets: (HTMLElement | undefined)[], keyframes: Keyframe[], duration: number) {
 		if (reduceMotion) return;
@@ -169,6 +174,29 @@
 
 	export function blink() {
 		play(blinkers, [{ transform: "scaleY(1)" }, { transform: "scaleY(0.08)", offset: 0.45 }, { transform: "scaleY(1)" }], 300);
+	}
+
+	/** Two quick blinks: an idle micro-emotion. */
+	export function doubleBlink() {
+		play(
+			blinkers,
+			[
+				{ transform: "scaleY(1)" },
+				{ transform: "scaleY(0.08)", offset: 0.18 },
+				{ transform: "scaleY(1)", offset: 0.36 },
+				{ transform: "scaleY(1)", offset: 0.5 },
+				{ transform: "scaleY(0.08)", offset: 0.68 },
+				{ transform: "scaleY(1)" },
+			],
+			560,
+		);
+	}
+
+	/** Centre of the eyes in window px and the eye size, to aim the caret glance from. */
+	export function centre(): { x: number; y: number; size: number } | null {
+		if (!root) return null;
+		const r = root.getBoundingClientRect();
+		return { x: r.left + r.width / 2, y: r.top + r.height / 2, size: eyeSize };
 	}
 
 	export function noted() {
@@ -266,6 +294,7 @@
 
 <div
 	class="eyes"
+	bind:this={root}
 	class:still={reduceMotion}
 	class:slow
 	style:width="{width}px"
@@ -278,7 +307,7 @@
 	<div
 		class="pair"
 		bind:this={pair}
-		style:transform="rotate({look.tilt}deg) translate({look.gaze[0] * eyeSize}px, {look.gaze[1] * eyeSize}px)"
+		style:transform="rotate({look.tilt}deg) translate({(look.gaze[0] + aim[0]) * eyeSize}px, {(look.gaze[1] + aim[1]) * eyeSize}px)"
 	>
 		<div class="follow" style:translate="{follow[0] * eyeSize}px {follow[1] * eyeSize}px">
 			<div class="glancer" bind:this={glancer}>

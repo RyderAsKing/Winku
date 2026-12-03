@@ -41,6 +41,8 @@ Defined in [`engine/src/protocol.ts`](../engine/src/protocol.ts), which is the s
 | `engine_respond` | `{ response: Response }` → `()` (answers a `permission` or `visual_show` Request) | 6 |
 | `settings_get` | `()` → `Settings` | 2 |
 | `settings_set` | `{ settings: Settings }` → `Settings`. Saves, re-registers hotkeys, sends `configure` if anything the engine uses changed. | 2 |
+| `settings_reset` | `{ scope: string }` → `Settings`. `scope` is a Settings page (`model`, `conversation`, `tools`, `speech`, `memory`, `actions`, `keys`, `eyes`, `app`) or `all`; resets it to defaults (provider and model ids always kept; `eyes` keeps pill positions; unknown fields kept), then does what `settings_set` does. Unknown scope rejects. | 2 |
+| `pill_reset_position` | → `Settings`. Clears `eyes.positions` and moves the pill to its fresh-install position. | 2 |
 | `secret_set` | `{ apiKey, account? }` → `()`. `account` is `"api-key"` (default, the provider key) or `"search-api-key"` (Brave Search). Stored in Credential Manager, then `configure` is re-sent. | 2, 6 |
 | `secret_clear` | `{ account? }` → `()` | 2, 6 |
 | `secret_present` | `{ account? }` → `boolean` | 2, 6 |

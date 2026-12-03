@@ -108,6 +108,28 @@ pub fn settings_set(
     Ok(new)
 }
 
+/// Puts one Settings page (or everything, scope `all`) back at its defaults; see `settings::reset`.
+#[tauri::command]
+pub fn settings_reset(
+    app: AppHandle,
+    store: State<'_, Store>,
+    scope: String,
+) -> Result<Settings, String> {
+    let next = settings::reset(&store.get(), &scope)?;
+    let (old, new) = store.replace(next)?;
+    apply_settings(&app, &old, &new);
+    Ok(new)
+}
+
+/// Forgets every saved pill position and moves the pill to where a fresh install puts it.
+#[tauri::command]
+pub fn pill_reset_position(app: AppHandle, store: State<'_, Store>) -> Result<Settings, String> {
+    let (old, new) = store.update(|s| s.eyes.positions.clear())?;
+    apply_settings(&app, &old, &new);
+    window::place_pill(&app)?;
+    Ok(new)
+}
+
 #[tauri::command]
 pub async fn secret_set(
     app: AppHandle,

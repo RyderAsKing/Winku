@@ -494,6 +494,101 @@ pub fn hotkeys_changed(old: &Settings, new: &Settings) -> bool {
     old.hotkeys != new.hotkeys || old.leader_key != new.leader_key
 }
 
+/// Quick actions think "off" by default (SPEC §10), Main "medium".
+const QUICK_THINKING: &str = "off";
+
+/// Scopes `reset` accepts: the Settings pages, and `all`.
+pub const RESET_SCOPES: [&str; 10] = [
+    "model",
+    "conversation",
+    "tools",
+    "speech",
+    "memory",
+    "actions",
+    "keys",
+    "eyes",
+    "app",
+    "all",
+];
+
+/// `current` with one Settings page (or everything) back at its defaults. The provider and the
+/// chosen model ids are never reset; `eyes` keeps the pill positions; unknown (`extra`) fields
+/// are kept everywhere. `all` also resets positions, voice profiles and the rest.
+pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
+    let d = Settings::default();
+    let mut s = current.clone();
+    // Defaults for a nested struct, keeping the unknown fields the current one carries.
+    macro_rules! fresh {
+        ($field:ident . $sub:ident) => {{
+            let extra = std::mem::take(&mut s.$field.$sub);
+            s.$field = d.$field.clone();
+            s.$field.$sub = extra;
+        }};
+    }
+    match scope {
+        "model" => {
+            if let Some(c) = s.main.as_mut() {
+                c.thinking = default_thinking();
+            }
+            if let Some(c) = s.quick.as_mut() {
+                c.thinking = QUICK_THINKING.into();
+            }
+        }
+        "conversation" => {
+            s.context_limit = d.context_limit;
+            s.compaction_reserve_tokens = d.compaction_reserve_tokens;
+            s.assistant_style = d.assistant_style;
+        }
+        "tools" => {
+            s.ask_before_running = d.ask_before_running;
+            s.always_allow = d.always_allow;
+        }
+        "speech" => fresh!(voice.extra),
+        "memory" => fresh!(memory.extra),
+        "actions" => s.actions = d.actions,
+        "keys" => {
+            fresh!(hotkeys.extra);
+            s.leader_key = d.leader_key;
+        }
+        "eyes" => {
+            let positions = std::mem::take(&mut s.eyes.positions);
+            fresh!(eyes.extra);
+            s.eyes.positions = positions;
+        }
+        "app" => {
+            s.launch_at_login = d.launch_at_login;
+            s.updates = d.updates;
+        }
+        "all" => {
+            let mut next = d;
+            next.provider = s.provider.take();
+            next.main = s.main.take().map(|c| ModelChoice {
+                thinking: default_thinking(),
+                ..c
+            });
+            next.quick = s.quick.take().map(|c| ModelChoice {
+                thinking: QUICK_THINKING.into(),
+                ..c
+            });
+            next.extra = std::mem::take(&mut s.extra);
+            next.version = s.version;
+            fresh_extras(&mut next, &s);
+            return Ok(next);
+        }
+        other => return Err(format!("unknown settings scope: {other}")),
+    }
+    Ok(s)
+}
+
+/// Carries the unknown fields of each nested struct from `from` into `to`.
+fn fresh_extras(to: &mut Settings, from: &Settings) {
+    to.voice_profiles.extra = from.voice_profiles.extra.clone();
+    to.hotkeys.extra = from.hotkeys.extra.clone();
+    to.eyes.extra = from.eyes.extra.clone();
+    to.voice.extra = from.voice.extra.clone();
+    to.memory.extra = from.memory.extra.clone();
+}
+
 /// The loaded settings and where they live. Managed Tauri state.
 pub struct Store {
     pub data_dir: PathBuf,
@@ -820,5 +915,140 @@ mod tests {
         assert!(!hotkeys_changed(&old, &new));
         new.leader_key = Some("F13".into());
         assert!(hotkeys_changed(&old, &new));
+    }
+
+    fn touched() -> Settings {
+        let mut s = Settings::default();
+        s.provider = Some(json!({ "id": "x" }));
+        s.main = Some(ModelChoice {
+            id: "m".into(),
+            thinking: "high".into(),
+            extra: Extra::new(),
+        });
+        s.quick = Some(ModelChoice {
+            id: "q".into(),
+            thinking: "low".into(),
+            extra: Extra::new(),
+        });
+        s.context_limit = 20_000;
+        s.compaction_reserve_tokens = Some(5000);
+        s.assistant_style = "dry".into();
+        s.ask_before_running = true;
+        s.always_allow = vec!["a".into()];
+        s.voice.say = "full".into();
+        s.voice.input_device = Some("mic".into());
+        s.voice.extra.insert("future".into(), json!(1));
+        s.memory.recall = false;
+        s.voice_profiles.default = "formal".into();
+        s.actions.clear();
+        s.hotkeys.summon = "Ctrl+K".into();
+        s.leader_key = Some("F13".into());
+        s.eyes.size = "large".into();
+        s.eyes
+            .positions
+            .insert("sig".into(), Point { x: 1.0, y: 2.0 });
+        s.launch_at_login = false;
+        s.updates = "notify".into();
+        s.extra.insert("future".into(), json!("kept"));
+        s
+    }
+
+    #[test]
+    fn reset_page_changes_only_that_page() {
+        let t = touched();
+        let d = Settings::default();
+        let r = |scope| reset(&t, scope).unwrap();
+
+        let s = r("model");
+        assert_eq!(
+            (
+                s.main.as_ref().unwrap().id.as_str(),
+                s.main.as_ref().unwrap().thinking.as_str()
+            ),
+            ("m", "medium")
+        );
+        assert_eq!(s.quick.as_ref().unwrap().id, "q");
+        assert_eq!(s.quick.as_ref().unwrap().thinking, "off");
+        assert_eq!(s.provider, t.provider);
+        assert_eq!(s.context_limit, 20_000);
+
+        let s = r("conversation");
+        assert_eq!(
+            (s.context_limit, s.compaction_reserve_tokens),
+            (d.context_limit, None)
+        );
+        assert_eq!(s.assistant_style, "");
+        assert!(s.ask_before_running);
+
+        let s = r("tools");
+        assert!(!s.ask_before_running && s.always_allow.is_empty());
+        assert_eq!(s.assistant_style, "dry");
+
+        let s = r("speech");
+        assert_eq!(s.voice.say, d.voice.say);
+        assert_eq!(s.voice.input_device, None);
+        assert_eq!(s.voice.extra.get("future"), Some(&json!(1)));
+        assert!(!s.memory.recall);
+
+        let s = r("memory");
+        assert!(s.memory.recall);
+        assert_eq!(s.voice_profiles.default, "formal");
+        assert_eq!(s.voice.say, "full");
+
+        let s = r("actions");
+        assert_eq!(s.actions, d.actions);
+        assert_eq!(s.hotkeys.summon, "Ctrl+K");
+
+        let s = r("keys");
+        assert_eq!(s.hotkeys, d.hotkeys);
+        assert_eq!(s.leader_key, None);
+        assert!(s.actions.is_empty());
+
+        let s = r("eyes");
+        assert_eq!(s.eyes.size, d.eyes.size);
+        assert_eq!(s.eyes.positions.len(), 1);
+        assert_eq!(s.leader_key.as_deref(), Some("F13"));
+
+        let s = r("app");
+        assert!(s.launch_at_login);
+        assert_eq!(s.updates, d.updates);
+        assert_eq!(s.eyes.size, "large");
+
+        for scope in RESET_SCOPES {
+            assert_eq!(
+                r(scope).extra.get("future"),
+                Some(&json!("kept")),
+                "{scope}"
+            );
+            assert_eq!(r(scope).provider, t.provider, "{scope}");
+            assert_eq!(r(scope).main.unwrap().id, "m", "{scope}");
+            assert_eq!(r(scope).quick.unwrap().id, "q", "{scope}");
+        }
+    }
+
+    #[test]
+    fn reset_all_keeps_only_provider_and_models() {
+        let s = reset(&touched(), "all").unwrap();
+        let mut expect = Settings::default();
+        expect.provider = s.provider.clone();
+        expect.main = Some(ModelChoice {
+            id: "m".into(),
+            thinking: "medium".into(),
+            extra: Extra::new(),
+        });
+        expect.quick = Some(ModelChoice {
+            id: "q".into(),
+            thinking: "off".into(),
+            extra: Extra::new(),
+        });
+        expect.extra.insert("future".into(), json!("kept"));
+        expect.voice.extra.insert("future".into(), json!(1));
+        assert_eq!(s, expect);
+        assert!(s.eyes.positions.is_empty());
+    }
+
+    #[test]
+    fn reset_unknown_scope_errors() {
+        assert!(reset(&Settings::default(), "nope").is_err());
     }
 }

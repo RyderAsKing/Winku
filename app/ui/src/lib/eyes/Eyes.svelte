@@ -64,7 +64,10 @@
 		const next: [number, number] = [follow[0] * followK, follow[1] * followK];
 		const on = saccadeOn;
 		untrack(() => {
-			shown = on ? holdIfSmall(shown, next) : [next[0], next[1]];
+			const to = on ? holdIfSmall(shown, next) : next;
+			// Only a real change moves the eyes: the same gaze again (each pointer report makes a
+			// new array, even for a pill that is not following) starts no animation.
+			if (to[0] !== shown[0] || to[1] !== shown[1]) shown = [to[0], to[1]];
 		});
 	});
 	let gazer: HTMLElement | undefined = $state();
@@ -75,7 +78,7 @@
 			let from = lastShown;
 			lastShown = to;
 			const el = gazer;
-			if (!el || !saccadeOn || reduceMotion) return;
+			if (!el || !saccadeOn || reduceMotion || (from[0] === to[0] && from[1] === to[1])) return;
 			// A jump during a jump starts from where the eyes are now.
 			const running = el.getAnimations().find((a) => a.id === "saccade");
 			if (running) {

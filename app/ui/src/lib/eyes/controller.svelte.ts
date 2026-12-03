@@ -365,28 +365,35 @@ export class EyeController {
 
 	/** Occasional blinks and glances while idle, each on its own timer. One-off timers, no loops; stop when not allowed. */
 	#scheduleIdle() {
+		this.#scheduleBlink();
+		this.#scheduleGlance();
+	}
+
+	/** The next blink; re-arms only itself, so a blink never restarts the glance timer. */
+	#scheduleBlink() {
 		clearTimeout(this.#blinkTimer);
+		const { blink } = this.#motion;
+		if (!this.#idleAllowed || !blink.on) return;
+		this.#blinkTimer = setTimeout(
+			() => {
+				if (this.#idleAllowed && this.state === "idle") this.#playBlink();
+				this.#scheduleBlink();
+			},
+			blinkGap(Math.random(), Math.random()) / blink.frequency,
+		);
+	}
+
+	#scheduleGlance() {
 		clearTimeout(this.#glanceTimer);
-		if (!this.#idleAllowed) return;
-		const { blink, glance } = this.#motion;
-		if (blink.on) {
-			this.#blinkTimer = setTimeout(
-				() => {
-					if (this.#idleAllowed && this.state === "idle") this.#playBlink();
-					this.#scheduleIdle();
-				},
-				blinkGap(Math.random(), Math.random()) / blink.frequency,
-			);
-		}
-		if (glance.on) {
-			this.#glanceTimer = setTimeout(
-				() => {
-					if (this.#idleAllowed && this.state === "idle") this.#handle?.glance();
-					this.#scheduleIdle();
-				},
-				(GLANCE_MIN_MS + Math.random() * GLANCE_SPAN_MS) / glance.frequency,
-			);
-		}
+		const { glance } = this.#motion;
+		if (!this.#idleAllowed || !glance.on) return;
+		this.#glanceTimer = setTimeout(
+			() => {
+				if (this.#idleAllowed && this.state === "idle") this.#handle?.glance();
+				this.#scheduleGlance();
+			},
+			(GLANCE_MIN_MS + Math.random() * GLANCE_SPAN_MS) / glance.frequency,
+		);
 	}
 
 	#clearMicro() {

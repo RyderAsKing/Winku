@@ -162,7 +162,6 @@ export function saccadeFrames(from: Vec, to: Vec, eyeSize: number, speed = 1): F
 
 /** A glance: the same jump out to `by`, a hold, and the same jump back, over `holdMs` in all. */
 export function glanceFrames(by: Vec, eyeSize: number, speed = 1, holdMs = 1100): Frames {
-	const jump = jumpMs(Math.hypot(by[0], by[1]), speed);
 	const out = saccadeFrames([0, 0], by, eyeSize, speed);
 	const back = saccadeFrames(by, [0, 0], eyeSize, speed);
 	const total = Math.max(holdMs, 2 * out.duration + 100);
@@ -172,7 +171,6 @@ export function glanceFrames(by: Vec, eyeSize: number, speed = 1, holdMs = 1100)
 		{ transform: at(by, eyeSize), offset: o(total - back.duration), easing: back.keyframes[0]?.easing },
 		...back.keyframes.slice(1).map((f) => ({ ...f, offset: o(total - back.duration + f.offset * back.duration) })),
 	];
-	void jump;
 	return { duration: total, keyframes: frames };
 }
 

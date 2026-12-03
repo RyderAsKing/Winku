@@ -93,6 +93,14 @@ describe("idle blink and glance", () => {
 			expect(calls).toEqual(["blink", "glance"]);
 		});
 	});
+	test("a blink firing never restarts the glance timer", () => {
+		withRandom(0.5, () => {
+			make(motion());
+			const glance = idle(8000, 9000)[0];
+			for (let i = 0; i < 3; i++) idle(4000, 6000)[0]?.fn();
+			expect(timers).toContain(glance!);
+		});
+	});
 	test("each interval divides by its own frequency", () => {
 		withRandom(0.5, () => {
 			make(motion({ blink: { on: true, frequency: 2 }, glance: { on: true, frequency: 0.5 } }));

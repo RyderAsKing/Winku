@@ -64,6 +64,8 @@ export interface Settings {
 		motion: Motion;
 		/** Frame-rate cap of the dot field: 15, 24 or 30. */
 		fps: 15 | 24 | 30;
+		/** The eyes fall asleep after 10 idle minutes; off by default. */
+		sleepWhenIdle: boolean;
 		/** Lively: sleeping eyes wake when the pointer comes near the pill. */
 		wakeOnHover: boolean;
 		/** Logical px, 0–200: how near counts. */

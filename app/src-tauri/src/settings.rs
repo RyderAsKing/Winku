@@ -128,6 +128,8 @@ pub struct Eyes {
     pub motion: Motion,
     /// Frame-rate cap of the dot field: 15, 24 or 30; anything else reads as 30.
     pub fps: u8,
+    /// The eyes fall asleep after 10 idle minutes (off by default: they stay awake).
+    pub sleep_when_idle: bool,
     /// Lively: sleeping eyes wake when the pointer comes within `wake_distance` of the pill.
     pub wake_on_hover: bool,
     /// Logical px, 0-200; anything else reads as the default, 48.
@@ -247,6 +249,7 @@ impl Default for Eyes {
             effects: "lively".into(),
             motion: Motion::default(),
             fps: DEFAULT_FPS,
+            sleep_when_idle: false,
             wake_on_hover: true,
             wake_distance: DEFAULT_WAKE_DISTANCE,
             extra: Extra::new(),
@@ -775,7 +778,7 @@ mod tests {
                 "effects": "lively", "motion": Value::Object(
                     motion.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
                 ),
-                "fps": 30, "wakeOnHover": true, "wakeDistance": 48.0
+                "fps": 30, "wakeOnHover": true, "wakeDistance": 48.0, "sleepWhenIdle": false
             })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);

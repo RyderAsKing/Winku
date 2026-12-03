@@ -532,9 +532,9 @@ export class MainState {
 	// ── incoming ──
 
 	#applyEyeEffects(settings: Settings) {
-		const { effects, motion, hidden, fps } = settings.eyes;
+		const { effects, motion, hidden, fps, sleepWhenIdle } = settings.eyes;
 		setFps(fps);
-		this.eyes.configure({ effects, motion, hidden });
+		this.eyes.configure({ effects, motion, hidden, sleepWhenIdle: sleepWhenIdle === true });
 	}
 
 	#onSettings(settings: Settings) {

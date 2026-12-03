@@ -306,9 +306,10 @@ export class EyeController {
 			this.#effects = fx.effects;
 			this.#hidden = fx.hidden;
 			this.#motion = fx.motion;
+			const sleepWas = this.#sleepWhenIdle;
 			this.#sleepWhenIdle = fx.sleepWhenIdle === true;
 			// Switched off while asleep: wake up; switched on: start the countdown.
-			this.touch();
+			if (this.#sleepWhenIdle !== sleepWas) this.touch();
 			if (!this.lively || !fx.motion.caret.on) this.#resetGaze();
 			if (!fx.motion.micro.on) this.#clearMicro();
 			if (!fx.motion.hover.on) this.hoverLeave();

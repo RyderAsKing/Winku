@@ -46,11 +46,48 @@ describe("pressure", () => {
 		const swipe = new Pressure();
 		swipe.sample(0, 0, 0);
 		for (let i = 1; i <= 6; i++) swipe.sample(i * 120 * K, 0, i * DT); // 2.7× the threshold for 0.3 s
-		expect(swipe.level).toBeGreaterThan(0);
-		expect(swipe.level).toBeLessThan(0.15);
+		expect(swipe.level).toBe(0);
 		const shaken = new Pressure();
 		shake(shaken, 0, 20);
 		expect(shaken.level).toBeGreaterThan(0.7);
+	});
+	test("ordinary mouse use never builds any, however fast", () => {
+		// A long reach across the screen at about 4000 px/s, curving a little.
+		const reach = new Pressure();
+		let t = 0;
+		for (let i = 0; i <= 16; i++) {
+			reach.sample(i * 200, 300 + Math.sin(i / 3) * 60, t);
+			t += DT;
+		}
+		expect(reach.level).toBe(0);
+		// Darting between links: 90° turns every 200 ms at 2500–5000 px/s, for 5 s.
+		const browse = new Pressure();
+		const dirs = [[1, 0], [0, 1], [-1, 0.2], [0.3, -1]];
+		let x = 500;
+		let y = 500;
+		t = 0;
+		for (let i = 0; i < 100; i++) {
+			const [dx, dy] = dirs[Math.floor(i / 4) % 4];
+			const step = i % 2 ? 125 : 250;
+			x += dx * step;
+			y += dy * step;
+			browse.sample(x, y, t);
+			t += DT;
+		}
+		expect(browse.level).toBe(0);
+		// Events that arrive bunched up (the webview was busy) don't look faster than they were.
+		const bunched = new Pressure();
+		t = 0;
+		for (let i = 0; i < 40; i++) {
+			bunched.sample(i % 2 ? 90 : 0, 0, t); // 90 px per 50 ms poll is 1800 px/s, a brisk wiggle
+			t += i % 2 ? 31 : 69;
+		}
+		expect(bunched.level).toBe(0);
+	});
+	test("one or two flicks back and forth are not a shake", () => {
+		const p = new Pressure();
+		shake(p, 0, 3);
+		expect(p.level).toBe(0);
 	});
 	test("a harder shake builds faster than a lighter one", () => {
 		const hard = new Pressure();
@@ -124,7 +161,7 @@ describe("pressure", () => {
 	});
 	test("below the release level it only drains away, no puff", () => {
 		const p = new Pressure();
-		const end = shake(p, 0, 3, 120 * K, 1);
+		const end = shake(p, 0, 4, 120 * K, 1);
 		p.advance(end);
 		expect(p.level).toBeGreaterThan(0);
 		expect(p.level).toBeLessThan(RELEASE_AT);

@@ -152,17 +152,23 @@ pub fn window_mode(app: AppHandle, mode: Mode) -> Result<(), String> {
     window::set_mode(&app, mode)
 }
 
-/// The UI's stage size, the strip on the far side of the pill (`inset`) and the shapes it
-/// draws, logical px; returns which way things grow.
+/// The UI's stage size, the strip on the far side of the pill (`inset`), the room past the
+/// pill's outer side for long hair (`side`) and the shapes it draws, logical px; returns which
+/// way things grow.
 #[tauri::command]
 pub fn window_shape(
     app: AppHandle,
     width: f64,
     height: f64,
     inset: Option<f64>,
+    side: Option<f64>,
     shapes: Vec<window::Shape>,
 ) -> Result<window::Layout, String> {
-    window::set_shape(&app, (width, height), inset.unwrap_or(0.0), &shapes)
+    let inset = window::Inset {
+        far: inset.unwrap_or(0.0),
+        side: side.unwrap_or(0.0),
+    };
+    window::set_shape(&app, (width, height), inset, &shapes)
 }
 
 /// Drag the main window by the eyes until the mouse button comes up.

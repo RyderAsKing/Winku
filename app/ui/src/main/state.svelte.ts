@@ -30,7 +30,7 @@ import {
 import { shouldSpeak, speakable } from "../lib/speech.ts";
 import type { Layout } from "../lib/shell.ts";
 import { isWebLink, type KeyPress, placeVisual, replaceInTranscript, type ReplyVisual, type VisualHandlers, winkuKey } from "./visuals.ts";
-import { bubbleLinger, DEFAULT_LAYOUT, IDLE_CLOSE_MS, type Dims, type Drawn, dimsFor, STRIP, shapesFor, stageSize } from "./stage.ts";
+import { bubbleLinger, DEFAULT_LAYOUT, IDLE_CLOSE_MS, type Dims, type Drawn, dimsFor, STRIP, shapesFor, sideFor, stageSize, stripFor } from "./stage.ts";
 
 export interface LiveTool {
 	toolCallId: string;
@@ -228,7 +228,7 @@ export class MainState {
 			.catch(() => {});
 		this.hasKey = hasKey;
 		this.settings = settings;
-		applyAppearance(settings.eyes);
+		applyAppearance(settings);
 		const layout = await shell.windowLayout().catch(() => null);
 		if (layout) this.layout = layout;
 	}
@@ -290,8 +290,10 @@ export class MainState {
 
 	/** The window is the stage around the pill; tell the shell what is drawn on it. */
 	async reportShape(dims: Dims, drawn: Drawn) {
-		const stage = stageSize(dims);
-		const layout = await shell.windowShape(stage.w, stage.h, STRIP, shapesFor(dims, this.layout, drawn)).catch(() => null);
+		const strip = stripFor(this.layout, drawn.hairRoom, dims.pillH);
+		const side = sideFor(drawn.hairRoom);
+		const stage = stageSize(dims, strip, side);
+		const layout = await shell.windowShape(stage.w, stage.h, strip, side, shapesFor(dims, this.layout, drawn)).catch(() => null);
 		if (layout && (layout.alignRight !== this.layout.alignRight || layout.above !== this.layout.above || (layout.room ?? true) !== (this.layout.room ?? true))) this.layout = layout;
 	}
 
@@ -521,7 +523,7 @@ export class MainState {
 
 	async connected(settings: Settings) {
 		this.settings = settings;
-		applyAppearance(settings.eyes);
+		applyAppearance(settings);
 		this.hasKey = await shell.secretPresent();
 		this.focusTick += 1;
 	}
@@ -530,7 +532,7 @@ export class MainState {
 
 	#onSettings(settings: Settings) {
 		this.settings = settings;
-		applyAppearance(settings.eyes);
+		applyAppearance(settings);
 		void shell.secretPresent().then((has) => {
 			this.hasKey = has;
 		});

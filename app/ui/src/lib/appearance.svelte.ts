@@ -1,11 +1,13 @@
 // Applies the look to the page. The main window calls `applyAppearance` with its settings, at
 // start and on every settings change, so a pick shows live. Settings and History follow the OS
-// colour scheme instead (`followSystemScheme`), and only note the theme for their pill previews
-// (`applyFaceTheme`).
-import { systemVars, type ThemeId, THEMES, themeOf, themeVars } from "./appearance.ts";
+// colour scheme instead (`followSystemScheme`), and only note the theme and the Appearance parts
+// for their pill previews (`applyFaceTheme`).
+import { type Appearance, appearanceOf, defaultAppearance, systemVars, type ThemeId, THEMES, themeOf, themeVars } from "./appearance.ts";
 
-/** The theme the eyes sit on (they darken on a light face). */
-export const faceState = $state<{ theme: ThemeId }>({ theme: "midnight" });
+type Looks = { eyes?: { theme?: string } | null; appearance?: Partial<Record<keyof Appearance, unknown>> | null };
+
+/** The theme the eyes sit on (they darken on a light face), and every Appearance part. */
+export const faceState = $state<{ theme: ThemeId } & Appearance>({ theme: "midnight", ...defaultAppearance() });
 
 let applied: string[] = [];
 
@@ -20,16 +22,22 @@ function setVars(vars: Record<string, string>, light: boolean, name: string | nu
 	root.style.colorScheme = light ? "light" : "dark";
 }
 
-/** The main window: Winku's theme on the whole page. */
-export function applyAppearance(eyes: { theme?: string } | undefined | null) {
-	const id = themeOf(eyes?.theme);
+function noteLooks(settings: Looks | undefined | null): ThemeId {
+	const id = themeOf(settings?.eyes?.theme);
 	faceState.theme = id;
+	Object.assign(faceState, appearanceOf(settings?.appearance));
+	return id;
+}
+
+/** The main window: Winku's theme on the whole page. */
+export function applyAppearance(settings: Looks | undefined | null) {
+	const id = noteLooks(settings);
 	setVars(themeVars(id), THEMES[id].light, id === "midnight" ? null : id);
 }
 
-/** Settings and History: the chosen theme, for the eyes in the pill previews only. */
-export function applyFaceTheme(eyes: { theme?: string } | undefined | null) {
-	faceState.theme = themeOf(eyes?.theme);
+/** Settings and History: the chosen theme and parts, for the pill previews only. */
+export function applyFaceTheme(settings: Looks | undefined | null) {
+	noteLooks(settings);
 }
 
 /** Settings and History: the page follows the OS light or dark scheme, live. Returns the cleanup. */

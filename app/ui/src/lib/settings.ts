@@ -1,5 +1,5 @@
 // Mirror of app/src-tauri/src/settings.rs. Keep the two in sync; docs/ARCHITECTURE.md has the schema.
-import type { EyeColourId, ThemeId } from "./appearance.ts";
+import type { Appearance, EyeColourId, ThemeId } from "./appearance.ts";
 import type { ActionSpec, ModelChoice, ProviderConfig, SpeechLength } from "../../../../engine/src/protocol.ts";
 
 export type ReplyMode = "mirror" | "always_voice" | "always_text";
@@ -46,6 +46,8 @@ export interface Settings {
 		/** `#RRGGBB`, used when `eyeColour` is custom. */
 		customColour: string;
 	};
+	/** Settings > Appearance (SPEC §4): hair, mustache, beard, lashes and brows with their colours. */
+	appearance: Appearance;
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";
 		tts: "os" | "supertonic";

@@ -1594,19 +1594,6 @@
 						<div class="label"><span class="title">Hide the eyes</span><span class="desc">A tray icon appears while they're hidden.</span></div>
 						<Switch label="Hide the eyes" checked={settings.eyes.hidden} onchange={(v) => save({ eyes: { ...settings!.eyes, hidden: v } })} />
 					</div>
-					<div class="row">
-						<div class="label"><span class="title">Hide for fullscreen apps</span><span class="desc">A video or game in fullscreen hides the eyes until you leave it.</span></div>
-						<Select
-							label="Hide for fullscreen apps"
-							options={[
-								{ value: "screen", label: "Only on Winku's screen" },
-								{ value: "any", label: "On any screen" },
-								{ value: "never", label: "Never" },
-							] satisfies SelectOption<Settings["eyes"]["hideOnFullscreen"]>[]}
-							value={settings.eyes.hideOnFullscreen ?? "screen"}
-							onchange={(hideOnFullscreen) => save({ eyes: { ...settings!.eyes, hideOnFullscreen } })}
-						/>
-					</div>
 				</div>
 				<h3>Auto-collapse</h3>
 				<div class="group">

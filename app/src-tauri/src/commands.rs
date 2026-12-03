@@ -31,9 +31,6 @@ pub fn apply_settings(app: &AppHandle, old: &Settings, new: &Settings) {
     if old.eyes.hidden != new.eyes.hidden {
         window::apply_eyes_visibility(app);
     }
-    if old.eyes.hide_on_fullscreen != new.eyes.hide_on_fullscreen {
-        crate::fullscreen::refresh(app);
-    }
     if old.eyes.size != new.eyes.size {
         window::on_size_changed(app);
     }

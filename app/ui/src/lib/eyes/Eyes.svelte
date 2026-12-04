@@ -7,7 +7,10 @@
 	import { untrack } from "svelte";
 	import { cubicOut } from "svelte/easing";
 	import { Tween } from "svelte/motion";
-	import type { Motion } from "../settings.ts";
+	import { type BrowId, type LashId, onFace, partColours, THEMES, type ThemeId } from "../appearance.ts";
+	import { browParts, lashParts, type LashShape } from "./addons.ts";
+	import { faceState } from "../appearance.svelte.ts";
+	import type { Motion } from "./motion.ts";
 	import { lookFor, type EyeState } from "./look.ts";
 
 	interface Props {
@@ -26,18 +29,33 @@
 		reduceMotion?: boolean;
 		/** Where the eyes look, toward the pointer, in eye-size units (gaze.ts). On top of the look's own gaze. */
 		follow?: [number, number];
-		/** Extra gaze in eye-size units while glancing at the caret (Lively); used while the face is at rest. */
+		/** The theme whose face the eyes sit on, when not the page's own (the gallery). */
+		theme?: ThemeId;
+		/** Eyelashes and eyebrows (SPEC §4, Appearance), off by default; when not given, the page's own choice.
+		 * Hair, mustache and beard sit outside the eyes: Hair.svelte, FaceParts.svelte. */
+		lashes?: LashId;
+		brows?: BrowId;
+		/** `#RRGGBB` for the lashes and brows; when not given, the page's own choice (automatic: dark on a
+		 * light face, a soft light colour on a dark one). */
+		lashColour?: string | null;
+		browColour?: string | null;
+		/** Extra gaze in eye-size units while glancing at the caret; used while the face is at rest. */
 		gaze?: [number, number];
-		/** Settings > Eyes > Motion: scales the blink, glance, micro-face and gaze-ease gestures. */
+		/** The motion tuning (motion.ts): scales the blink, glance, micro-face and gaze-ease gestures. */
 		motion?: Motion;
 		/** Size multiplier of the micro-emotion face showing now (curious tilt, squint). */
 		microScale?: number;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], gaze = [0, 0], motion, microScale = 1 }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme, lashes, brows, lashColour, browColour, gaze = [0, 0], motion, microScale = 1 }: Props = $props();
 
 	const uid = $props.id();
-	const look = $derived(lookFor(expression, tint));
+	const rawLook = $derived(lookFor(expression, tint));
+	// On a light face the colour is darkened to stay visible; dark faces draw it as it is.
+	const look = $derived.by(() => {
+		const t = theme ?? faceState.theme;
+		return THEMES[t].light ? { ...rawLook, colour: onFace(rawLook.colour, t) } : rawLook;
+	});
 	// The caret glance only adds to the resting face, not to a state with its own pose.
 	const aim = $derived(expression === "idle" || expression === "squint" ? gaze : ([0, 0] as const));
 	// Motion tuning; undefined (the gallery) means today's behaviour.
@@ -50,6 +68,16 @@
 	// A micro-emotion face scales its tilt and gaze; moods and states keep theirs.
 	const faceK = $derived((expression === "curious" || expression === "squint") && microScale !== 1 ? microScale : 1);
 	const shapeOf = (side: number) => look.shapes?.[side] ?? look.shape;
+	// The lashes and eyebrows: their own colour, or dark on a light face and a soft light colour on a dark one.
+	const lashKind = $derived(lashes ?? faceState.lashes);
+	const browKind = $derived(brows ?? faceState.brows);
+	const inks = $derived(
+		partColours({ ...faceState, lashColour: lashColour === undefined ? faceState.lashColour : lashColour, browColour: browColour === undefined ? faceState.browColour : browColour }, theme ?? faceState.theme),
+	);
+	const lashInk = $derived(inks.lashes);
+	const browInk = $derived(inks.brows);
+	// The lashes and brows follow the eye's shape: open (rect), happy (arc), hearts, or closed.
+	const lashShape = $derived<LashShape>(look.shape === "rect" || look.shape === "arc" || look.shape === "heart" ? look.shape : "closed");
 	const box = $derived((eyeSize * 108) / 68);
 	const width = $derived(spacing + box);
 	const loop = $derived(animate && !reduceMotion ? look.loop : "none");
@@ -400,8 +428,41 @@
 									</g>
 								{/if}
 							</svg>
+							{#if lashKind !== "none"}
+								{@const parts = lashParts(lashKind, lashShape, bodyY)}
+								<svg class="lashes" viewBox="0 0 108 108" width={box} height={box} aria-hidden="true">
+									<g transform={side === 1 ? "translate(108 0) scale(-1 1)" : undefined} style:fill={lashInk} style:stroke={lashInk} stroke-linecap="round" opacity="0.88">
+										{#each parts.fills as d}<path {d} stroke="none" />{/each}
+										{#each parts.strokes as l}<path d={l.d} fill="none" stroke-width={l.width} />{/each}
+									</g>
+								</svg>
+							{/if}
 						</div>
 					</div>
+					{#if browKind !== "none"}
+						{@const brow = browParts(browKind, lashShape, expression, side)}
+						{#if brow.d}
+							<div
+								class="brow-slot"
+								style:left="{side === 0 ? 0 : spacing}px"
+								style:width="{box}px"
+								style:height="{box}px"
+								style:transform="scale({look.scales?.[side] ?? look.scale})"
+							>
+								<svg class="brows" viewBox="0 0 108 108" width={box} height={box} aria-hidden="true">
+									<g transform={side === 1 ? "translate(108 0) scale(-1 1)" : undefined}>
+										<g
+											class="brow-pose"
+											style:transform="translateY({brow.dy}px) rotate({brow.angle}deg)"
+											style:transform-origin="54px 6px"
+										>
+											<path d={brow.d} fill={browInk} opacity="0.9" />
+										</g>
+									</g>
+								</svg>
+							</div>
+						{/if}
+					{/if}
 				{/each}
 			</div>
 		</div>
@@ -432,13 +493,21 @@
 	.pair {
 		transition: transform 260ms ease;
 	}
-	.eye {
+	.eye,
+	.brow-slot {
 		position: absolute;
 		top: 0;
 		will-change: transform;
 		transition: transform 260ms ease;
 	}
+	.brow-slot {
+		pointer-events: none;
+	}
+	.brow-pose {
+		transition: transform 260ms ease;
+	}
 	.blinker {
+		position: relative;
 		width: 100%;
 		height: 100%;
 		transform-origin: 50% 50%;
@@ -447,12 +516,22 @@
 		display: block;
 		overflow: visible;
 	}
+	/* The lashes and brows sit over the eye and don't take the pointer. */
+	svg.lashes,
+	svg.brows {
+		position: absolute;
+		top: 0;
+		left: 0;
+		pointer-events: none;
+	}
 	.shape {
 		transform-box: view-box;
 		transform-origin: 50% 50%;
 	}
 	.slow .pair,
-	.slow .eye {
+	.slow .eye,
+	.slow .brow-slot,
+	.slow .brow-pose {
 		transition-duration: var(--slow);
 		transition-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1);
 	}
@@ -464,6 +543,8 @@
 	.still .pair,
 	.still .follow,
 	.still .eye,
+	.still .brow-slot,
+	.still .brow-pose,
 	.still svg {
 		transition: none;
 	}

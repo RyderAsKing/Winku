@@ -1,4 +1,5 @@
 // Mirror of app/src-tauri/src/settings.rs. Keep the two in sync; docs/ARCHITECTURE.md has the schema.
+import type { Appearance, EyeColourId, ThemeId } from "./appearance.ts";
 import type { ActionSpec, ModelChoice, ProviderConfig, SpeechLength } from "../../../../engine/src/protocol.ts";
 
 export type ReplyMode = "mirror" | "always_voice" | "always_text";
@@ -16,26 +17,8 @@ export interface Hotkeys {
 }
 
 export type EyeSize = "small" | "medium" | "large";
-export type EyeEffects = "lively" | "saver";
 
-/** One eye motion: a switch and multipliers on the built-in behaviour (1 = unchanged). */
-export interface Tune {
-	on: boolean;
-	/** 0–2: how far or how much. */
-	intensity: number;
-	/** 0.5–2: higher is faster. */
-	speed: number;
-	/** 0.25–3: higher is more often. */
-	frequency: number;
-}
-
-export const MOTIONS = ["blink", "glance", "micro", "pointer", "caret", "hover", "saccade", "highlight", "confusion"] as const;
-export type MotionName = (typeof MOTIONS)[number];
-export type Motion = Record<MotionName, Tune>;
-
-export const defaultTune = (): Tune => ({ on: true, intensity: 1, speed: 1, frequency: 1 });
-export const defaultMotion = (): Motion =>
-	Object.fromEntries(MOTIONS.map((m) => [m, defaultTune()])) as Motion;
+export type SearchProvider = "searxng" | "brave" | "tavily" | "exa" | "serper" | "off";
 
 export interface Settings {
 	version: 1;
@@ -58,13 +41,19 @@ export interface Settings {
 		hidden: boolean;
 		size: EyeSize;
 		positions: Record<string, { x: number; y: number }>;
-		/** Lively: idle blinks while the bar is hidden, pointer and caret gaze. Saver: still when hidden. */
-		effects: EyeEffects;
-		/** One switch and tuning multipliers per eye motion (SPEC §4). */
-		motion: Motion;
-		/** Frame-rate cap of the dot field: 15, 24 or 30. */
-		fps: 15 | 24 | 30;
+		/** Face theme (SPEC §4): midnight is today's dark look. */
+		theme: ThemeId;
+		/** Resting eye colour: by thinking level, a fixed colour or `custom`. */
+		eyeColour: EyeColourId;
+		/** `#RRGGBB`, used when `eyeColour` is custom. */
+		customColour: string;
+		/** Fold the open bar to the pill after `collapseSeconds` with nothing happening (SPEC §3). */
+		autoCollapse: boolean;
+		/** 5–1800. */
+		collapseSeconds: number;
 	};
+	/** Settings > Appearance (SPEC §4): hair, mustache, beard, lashes and brows with their colours. */
+	appearance: Appearance;
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";
 		tts: "os" | "supertonic";
@@ -83,6 +72,8 @@ export interface Settings {
 		say: SpeechLength;
 		listeningPaused: boolean;
 	};
+	/** Web search (SPEC §7): the provider and where a SearXNG instance lives. Keys never come here. */
+	search: { provider: SearchProvider; searxngUrl: string };
 	memory: {
 		/** Bring related notes along with each message (SPEC §9 Recall). */
 		recall: boolean;

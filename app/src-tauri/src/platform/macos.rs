@@ -1062,3 +1062,8 @@ fn displays() -> Vec<CGRect> {
         .map(|&id| CGDisplayBounds(id))
         .collect()
 }
+
+/// The window's own scale; unknown here, so callers use the monitor's.
+pub fn window_scale(_window: WindowHandle) -> Option<f64> {
+    None
+}

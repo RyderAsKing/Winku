@@ -1,15 +1,14 @@
 // Decides what the eyes show. Activity comes from the engine and hotkeys; moods and the
 // cleared look are short transients; sleep comes from inactivity.
 //
-// Motion budget (SPEC §4). Battery saver: continuous loops and idle blinks/glances run only while
-// the bar is showing; with the bar hidden or the eyes asleep everything is still, so the resting
-// pill costs nothing. Lively (the default) also runs the idle blink, glance and a rare
-// micro-emotion on the resting pill, follows the pointer and glances at the caret. All of it
+// Motion budget (SPEC §4). Continuous loops run only while the bar is showing. The resting pill
+// also runs the idle blink, glance and a rare micro-emotion, follows the pointer and glances at
+// the caret (always on: the app passes `effects: "lively"`; "saver" is kept for tests). All of it
 // is one-off timers, never loops, and off while asleep, hidden, under a fullscreen app or with
 // reduced motion. One-off reactions (noted, yawn, wipe) always play because they mark events.
 import { untrack } from "svelte";
 import type { Mood } from "../../../../../engine/src/protocol.ts";
-import { defaultMotion, type Motion, type Tune } from "../settings.ts";
+import { defaultMotion, type Motion, type Tune } from "./motion.ts";
 import { gazeToward } from "./gaze.ts";
 import { afterReply, type EyeState, HeartsGate, type MoodLook, moodLook } from "./look.ts";
 
@@ -31,7 +30,7 @@ interface EyeHandle {
 	centre(): { x: number; y: number; size: number } | null;
 }
 
-/** The parts of Settings > Eyes the controller reads. */
+/** What the controller is told: hidden from Settings > Eyes; effects and motion are fixed by the app (SPEC §4). */
 export interface EffectSettings {
 	effects: "lively" | "saver";
 	motion: Motion;
@@ -163,7 +162,7 @@ export class EyeController {
 		return this.#motion;
 	}
 
-	/** Applies Settings > Eyes. */
+	/** Applies Settings > Eyes and the motion tuning. */
 	configure(fx: EffectSettings) {
 		// A command, not a reading: callers may run it inside effects, and it reads and writes the
 		// eyes' own state, so none of that may subscribe the caller.
@@ -344,21 +343,7 @@ export class EyeController {
 		this.microScale = 1;
 	}
 
-	/** Stops every timer (a controller made for a preview, not the app's own). */
-	dispose() {
-		for (const t of [this.#transientTimer, this.#sleepTimer, this.#idleTimer, this.#microTimer, this.#gazeTimer, this.#errorTimer, this.#microResetTimer]) clearTimeout(t);
-	}
-
-	/** Plays a blink or glance once, now (the Settings preview's buttons). */
-	playBlink() {
-		this.#handle?.blink();
-	}
-
-	playGlance() {
-		this.#handle?.glance();
-	}
-
-	/** One small face now: a curious tilt, a squint or a double blink. Also the preview's button. */
+	/** One small face now: a curious tilt, a squint or a double blink. */
 	playMicro(pick: (typeof MICRO)[number] = MICRO[Math.floor(Math.random() * MICRO.length)] ?? "double") {
 		if (pick === "double") {
 			this.#handle?.doubleBlink();

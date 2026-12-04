@@ -16,12 +16,12 @@
 		padding: 0;
 		border-radius: 999px;
 		border: 0;
-		background: rgb(255 255 255 / 0.14);
+		background: rgb(var(--ink) / 0.14);
 		cursor: pointer;
 		transition: background-color 160ms ease;
 	}
 	.switch:hover {
-		background: rgb(255 255 255 / 0.2);
+		background: rgb(var(--ink) / 0.2);
 	}
 	.knob {
 		position: absolute;
@@ -30,7 +30,7 @@
 		width: 16px;
 		height: 16px;
 		border-radius: 50%;
-		background: #e7e9ee;
+		background: var(--knob, #e7e9ee);
 		box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
 		transition: translate 180ms cubic-bezier(0.22, 1, 0.36, 1);
 	}
@@ -39,7 +39,7 @@
 	}
 	.switch[aria-checked="true"] .knob {
 		translate: 16px 0;
-		background: #041314;
+		background: var(--on-accent);
 		box-shadow: none;
 	}
 </style>

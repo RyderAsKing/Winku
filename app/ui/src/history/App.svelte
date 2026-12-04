@@ -3,6 +3,7 @@
 	// delete one (a thread's visuals go with it).
 	import type { HistoryEntry, TranscriptItem } from "../../../../engine/src/protocol.ts";
 	import "../lib/theme.css";
+	import { followSystemScheme } from "../lib/appearance.svelte.ts";
 	import { onEngine, shell } from "../lib/shell.ts";
 	import TranscriptList from "../main/TranscriptList.svelte";
 
@@ -92,6 +93,9 @@
 		return () => clearTimeout(timer);
 	});
 
+	// The page follows the OS light or dark scheme, live, not Winku's theme (SPEC §4).
+	$effect(() => followSystemScheme());
+
 	$effect(() => {
 		const unlisten = onEngine((m) => {
 			if (m.type === "thread_changed" || m.type === "reply_end") void load();
@@ -155,7 +159,7 @@
 		flex-direction: column;
 		min-height: 0;
 		border-right: 1px solid var(--line);
-		background: #0a0b0f;
+		background: var(--side);
 	}
 	input {
 		margin: 14px;
@@ -189,7 +193,7 @@
 		cursor: pointer;
 	}
 	li button:hover {
-		background: rgb(255 255 255 / 0.03);
+		background: rgb(var(--ink) / 0.03);
 	}
 	li button.active {
 		background: var(--panel-raised);
@@ -250,7 +254,7 @@
 		border-radius: 999px;
 		border: 0;
 		background: var(--accent);
-		color: #041314;
+		color: var(--on-accent);
 		font-weight: 600;
 		cursor: pointer;
 	}

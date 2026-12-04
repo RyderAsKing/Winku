@@ -24,7 +24,7 @@ describe("resting tint", () => {
 		expect(restingTint("high", undefined, undefined)).toBe(TINTS.high);
 	});
 	test("a fixed colour ignores the thinking level", () => {
-		for (const id of ["cyan", "lime", "amber", "pink", "violet", "white", "red"] as const) {
+		for (const id of ["cyan", "lime", "amber", "pink", "violet", "white"] as const) {
 			expect(restingTint("off", id)).toBe(FIXED_COLOURS[id]);
 			expect(restingTint("max", id)).toBe(FIXED_COLOURS[id]);
 		}

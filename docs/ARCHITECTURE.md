@@ -179,7 +179,7 @@ Owned by the shell (`app/src-tauri/src/settings.rs`); the TypeScript mirror is `
   "leaderKey": null,                      // e.g. "F13"; replaces Ctrl+Alt in every binding
   "eyes": { "hidden": false, "size": "small", "positions": {},     // size: small | medium | large; positions keyed by monitor-layout signature
             "theme": "midnight",                                    // midnight | graphite | snow | ocean | rose | forest; unknown reads as midnight
-            "eyeColour": "level",                                   // level | cyan | lime | amber | pink | violet | white | red | custom
+            "eyeColour": "level",                                   // level | cyan | lime | amber | pink | violet | white | custom
             "customColour": "#5EF6F0",                              // #RRGGBB, used when eyeColour is custom; bad reads as default
             "autoCollapse": true,                                   // fold the open bar to the pill after collapseSeconds idle
             "collapseSeconds": 30 },                                // 5-1800; out of range reads as 30

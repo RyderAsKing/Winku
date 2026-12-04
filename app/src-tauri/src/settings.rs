@@ -110,8 +110,8 @@ pub struct Point {
 /// Face themes (SPEC §4); anything else reads as the first, "midnight".
 pub const THEMES: [&str; 6] = ["midnight", "graphite", "snow", "ocean", "rose", "forest"];
 /// Eye colour choices: the thinking level, a fixed colour, or `custom`; anything else reads as "level".
-pub const EYE_COLOURS: [&str; 9] = [
-    "level", "cyan", "lime", "amber", "pink", "violet", "white", "red", "custom",
+pub const EYE_COLOURS: [&str; 8] = [
+    "level", "cyan", "lime", "amber", "pink", "violet", "white", "custom",
 ];
 pub const DEFAULT_CUSTOM_COLOUR: &str = "#5EF6F0";
 /// Seconds of nothing happening before the open bar folds (SPEC §3, auto-collapse), and the range.

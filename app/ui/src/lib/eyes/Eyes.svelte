@@ -38,9 +38,11 @@
 		 * light face, a soft light colour on a dark one). */
 		lashColour?: string | null;
 		browColour?: string | null;
+		/** Extra gaze in eye-size units while glancing at the caret; used while the face is at rest. */
+		gaze?: [number, number];
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme, lashes, brows, lashColour, browColour }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme, lashes, brows, lashColour, browColour, gaze = [0, 0] }: Props = $props();
 
 	const uid = $props.id();
 	const rawLook = $derived(lookFor(expression, tint));
@@ -49,6 +51,9 @@
 		const t = theme ?? faceState.theme;
 		return THEMES[t].light ? { ...rawLook, colour: onFace(rawLook.colour, t) } : rawLook;
 	});
+	// The caret glance only adds to the resting face, not to a state with its own pose.
+	const shapeOf = (side: number) => look.shapes?.[side] ?? look.shape;
+	const aim = $derived(expression === "idle" || expression === "squint" ? gaze : ([0, 0] as const));
 	// The lashes and eyebrows: their own colour, or dark on a light face and a soft light colour on a dark one.
 	const lashKind = $derived(lashes ?? faceState.lashes);
 	const browKind = $derived(brows ?? faceState.brows);
@@ -63,7 +68,7 @@
 	const width = $derived(spacing + box);
 	const loop = $derived(animate && !reduceMotion ? look.loop : "none");
 	// Lid edge in % of the eye box; a soft mask rather than a dark cap, so it works on any face.
-	const lidEdge = $derived(lid > 0.01 && look.shape === "rect" ? ((14 + lid * 68) / 108) * 100 : 0);
+	const lidEdge = $derived(lid > 0.01 && (look.shapes ?? [look.shape]).includes("rect") ? ((14 + lid * 68) / 108) * 100 : 0);
 	// Download progress: the lit part rises through the eye body (20..88 of the box); the rest is dim.
 	const fillEdge = $derived(progress === null ? null : ((20 + Math.min(Math.max(progress, 0), 1) * 68) / 108) * 100);
 	const lidMask = $derived(
@@ -189,6 +194,7 @@
 	// ── one-off animations ──
 	let blinkers: HTMLElement[] = $state([]);
 	let glancer: HTMLElement | undefined = $state();
+	let root: HTMLElement | undefined = $state();
 
 	function play(targets: (HTMLElement | undefined)[], keyframes: Keyframe[], duration: number) {
 		if (reduceMotion) return;
@@ -197,6 +203,29 @@
 
 	export function blink() {
 		play(blinkers, [{ transform: "scaleY(1)" }, { transform: "scaleY(0.08)", offset: 0.45 }, { transform: "scaleY(1)" }], 300);
+	}
+
+	/** Two quick blinks: an idle micro-emotion. */
+	export function doubleBlink() {
+		play(
+			blinkers,
+			[
+				{ transform: "scaleY(1)" },
+				{ transform: "scaleY(0.08)", offset: 0.18 },
+				{ transform: "scaleY(1)", offset: 0.36 },
+				{ transform: "scaleY(1)", offset: 0.5 },
+				{ transform: "scaleY(0.08)", offset: 0.68 },
+				{ transform: "scaleY(1)" },
+			],
+			560,
+		);
+	}
+
+	/** Centre of the eyes in window px and the eye size, to aim the caret glance from. */
+	export function centre(): { x: number; y: number; size: number } | null {
+		if (!root) return null;
+		const r = root.getBoundingClientRect();
+		return { x: r.left + r.width / 2, y: r.top + r.height / 2, size: eyeSize };
 	}
 
 	export function noted() {
@@ -294,6 +323,7 @@
 
 <div
 	class="eyes"
+	bind:this={root}
 	class:still={reduceMotion}
 	class:slow
 	style:width="{width}px"
@@ -306,7 +336,7 @@
 	<div
 		class="pair"
 		bind:this={pair}
-		style:transform="rotate({look.tilt}deg) translate({look.gaze[0] * eyeSize}px, {look.gaze[1] * eyeSize}px)"
+		style:transform="rotate({look.tilt}deg) translate({(look.gaze[0] + aim[0]) * eyeSize}px, {(look.gaze[1] + aim[1]) * eyeSize}px)"
 	>
 		<div class="follow" style:translate="{follow[0] * eyeSize}px {follow[1] * eyeSize}px">
 			<div class="glancer" bind:this={glancer}>
@@ -348,7 +378,7 @@
 									</filter>
 								</defs>
 
-								{#if look.shape === "rect"}
+								{#if shapeOf(side) === "rect"}
 									<g class="shape" in:morph out:morph={{ out: true }}>
 										{#if look.ring}
 											<rect x="13" y={bodyY - 7} width="82" height={bodyH + 14} rx="25" fill="none" style:stroke={look.colour} stroke-width="2" opacity="0.35" />
@@ -362,13 +392,13 @@
 											<path d="M 90 64 Q 96 76 88 82 Q 84 72 90 64 Z" fill="#7FD4FF" opacity="0.9" />
 										{/if}
 									</g>
-								{:else if look.shape === "arc"}
+								{:else if shapeOf(side) === "arc"}
 									<g class="shape" in:morph out:morph={{ out: true }}>
 										<path d={filledArc(C, 68, 74, 46, 30)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.95" />
 										<path d={filledArc(C, 68, 74, 46, 30)} fill="url(#{uid}-fill-{side})" />
 										<path d={filledArc(C - 6, 58, 30, 14, 6)} fill="#fff" opacity="0.6" />
 									</g>
-								{:else if look.shape === "heart"}
+								{:else if shapeOf(side) === "heart"}
 									<g class="shape" in:morph out:morph={{ out: true }}>
 										<path d={heartPath(C, 56, 62)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.9" />
 										<path d={heartPath(C, 56, 62)} fill="url(#{uid}-fill-{side})" />

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { MoodStripper, stripMood } from "../src/mood.ts";
+import { MOODS, MoodStripper, stripMood } from "../src/mood.ts";
 
 function stream(chunks: string[]) {
 	const s = new MoodStripper();
@@ -49,4 +49,11 @@ test("drops a dangling partial tag at the end of the stream", () => {
 
 test("a tag in the middle is removed, the last valid mood wins", () => {
 	expect(stripMood("a <mood:sad>b <mood:happy>")).toEqual({ text: "a b", mood: "happy" });
+});
+
+test("accepts the extra mood tags", () => {
+	for (const mood of ["curious", "confused", "proud", "excited", "annoyed", "embarrassed", "bored", "wink"] as const) {
+		expect(MOODS).toContain(mood);
+		expect(stripMood(`ok <mood:${mood}>`)).toEqual({ text: "ok", mood });
+	}
 });

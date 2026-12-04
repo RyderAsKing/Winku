@@ -57,7 +57,7 @@ const SPEECH_INSTRUCTION = `Spoken replies (when the <now> tag has speak="brief"
 - If you use tools first, you may say a few words before them (<say>Let me check.</say>); then start your final answer with its own <say> block.
 - The <say> block is never shown as part of the written reply. Never mention it.`;
 
-const MOOD_INSTRUCTION = `End every reply with exactly one mood tag that matches the tone of your reply, on its own at the very end: <mood:NAME>, where NAME is one of ${MOODS.join(", ")}. Use hearts rarely, only for genuinely warm moments. The tag is hidden from the user and moves your eyes. Never mention it.`;
+const MOOD_INSTRUCTION = `End every reply with exactly one mood tag that matches the tone of your reply, on its own at the very end: <mood:NAME>, where NAME is one of ${MOODS.join(", ")}. Use hearts rarely, only for genuinely warm moments; wink for playful or conspiratorial asides; excited for good news; curious for open questions and intriguing ideas; confused when something does not add up; proud when something worked well; annoyed, embarrassed and bored only when they truly fit; neutral for plain answers. The tag is hidden from the user and moves your eyes. Never mention it.`;
 
 function section(name: string, content: string | undefined, attributes = ""): string | undefined {
 	const trimmed = content?.trim();

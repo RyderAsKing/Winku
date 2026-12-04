@@ -20,6 +20,7 @@ import {
 	newId,
 	onDownloadProgress,
 	onEngine,
+	onCaret,
 	onSettingsChanged,
 	onTasksChanged,
 	onUi,
@@ -211,6 +212,7 @@ export class MainState {
 			onEngine((m) => this.#onEngine(m)),
 			onUi((e) => this.#onUi(e)),
 			onSettingsChanged((s) => this.#onSettings(s)),
+			onCaret((at) => this.eyes.caretAt(at)),
 			onDownloadProgress((p) => this.#onDownload(p)),
 			onTasksChanged((tasks) => {
 				this.tasks = tasks;
@@ -231,6 +233,7 @@ export class MainState {
 			.catch(() => {});
 		this.hasKey = hasKey;
 		this.settings = settings;
+		this.#applyEyeEffects(settings);
 		applyAppearance(settings);
 		const layout = await shell.windowLayout().catch(() => null);
 		if (layout) this.layout = layout;
@@ -551,8 +554,14 @@ export class MainState {
 
 	// ── incoming ──
 
+	#applyEyeEffects(settings: Settings) {
+		// Always lively (SPEC §4): no switches; the OS "reduce motion" setting and hiding still apply.
+		this.eyes.configure({ effects: "lively", followPointer: true, lookAtTyping: true, hidden: settings.eyes.hidden });
+	}
+
 	#onSettings(settings: Settings) {
 		this.settings = settings;
+		this.#applyEyeEffects(settings);
 		applyAppearance(settings);
 		this.#armIdle();
 		void shell.secretPresent().then((has) => {
@@ -734,6 +743,9 @@ export class MainState {
 						this.arrived = false;
 					}, 700);
 				}
+				break;
+			case "fullscreen":
+				this.eyes.setFullscreen(event.active);
 				break;
 			case "hotkey_hint":
 				this.hotkeyHints = event.show;

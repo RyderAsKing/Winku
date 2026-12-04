@@ -1519,6 +1519,43 @@ pub fn cursor_position() -> Option<(i32, i32)> {
     (unsafe { GetCursorPos(&mut point) } != 0).then_some((point.x, point.y))
 }
 
+/// The text caret of the foreground window's thread, screen px (the middle of the caret), or
+/// None when that window shows no caret (many Chromium and custom-drawn editors don't expose one
+/// this way), or the foreground window is Winku's own. Plain `GetGUIThreadInfo`: no UI Automation,
+/// no accessibility, so it is safe against Chromium (ARCHITECTURE "Chromium cost").
+pub fn caret_position() -> Option<(i32, i32)> {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetGUIThreadInfo, GUITHREADINFO};
+    // SAFETY: plain Win32 queries; every out-pointer is a live local.
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.is_null() {
+            return None;
+        }
+        let mut pid = 0u32;
+        let thread = GetWindowThreadProcessId(fg, &mut pid);
+        if thread == 0 || pid == GetCurrentProcessId() {
+            return None;
+        }
+        let mut info: GUITHREADINFO = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+        if GetGUIThreadInfo(thread, &mut info) == 0 || info.hwndCaret.is_null() {
+            return None;
+        }
+        let r = info.rcCaret;
+        if r.right <= r.left && r.bottom <= r.top {
+            return None;
+        }
+        let mut p = POINT {
+            x: (r.left + r.right) / 2,
+            y: (r.top + r.bottom) / 2,
+        };
+        (ClientToScreen(info.hwndCaret, &mut p) != 0).then_some((p.x, p.y))
+    }
+}
+
 /// Blocks until the compositor has shown the next frame, so a loop that moves a window runs once
 /// per frame on any display. Never returns sooner than a couple of milliseconds, so a compositor
 /// that isn't pacing (a remote session, a display that is off) can't turn the loop into a spin.

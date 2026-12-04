@@ -396,6 +396,9 @@ pub(crate) fn debug_log(line: &str) {
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 fn on_key(key: Key, down: bool) -> Timer {
+    if down && matches!(key, Key::Other(_)) {
+        crate::eyes_fx::key_pressed();
+    }
     let outcome = with_state(|h| h.on_key(key, down, Instant::now()));
     if outcome.hide {
         emit(false);

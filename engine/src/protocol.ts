@@ -92,7 +92,21 @@ export interface ImageAttachment {
 	mimeType: "image/png" | "image/jpeg" | "image/webp";
 }
 
-export type Mood = "happy" | "hearts" | "neutral" | "sad" | "surprised" | "thinking";
+export type Mood =
+	| "happy"
+	| "hearts"
+	| "neutral"
+	| "sad"
+	| "surprised"
+	| "thinking"
+	| "curious"
+	| "confused"
+	| "proud"
+	| "excited"
+	| "annoyed"
+	| "embarrassed"
+	| "bored"
+	| "wink";
 
 export type ErrorKind = "auth" | "network" | "model" | "config" | "engine";
 

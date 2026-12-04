@@ -10,7 +10,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -92,6 +92,12 @@ fn changed(app: &AppHandle, fullscreen: bool) {
     if ACTIVE.swap(fullscreen, Ordering::SeqCst) == fullscreen {
         return;
     }
+    crate::eyes_fx::wake();
+    let _ = app.emit_to(
+        crate::window::MAIN,
+        "ui",
+        &serde_json::json!({ "kind": "fullscreen", "active": fullscreen }),
+    );
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || crate::window::apply_eyes_visibility(&handle));
 }

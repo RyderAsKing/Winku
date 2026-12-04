@@ -59,6 +59,8 @@ export type UiEvent =
 	| ({ kind: "layout" } & Layout)
 	/** The hotkey prefix has been held alone (true), or that hold ended (false). */
 	| { kind: "hotkey_hint"; show: boolean }
+	/** A fullscreen app took focus (true) or gave it back (false); the pill is hidden meanwhile. */
+	| { kind: "fullscreen"; active: boolean }
 	/** The shell sent a scheduled task's run as a prompt with this id (#43). */
 	| { kind: "scheduled_started"; id: string; name: string; taskKind: TaskKind; speak?: "brief" | "enough" | "full" }
 	/** Settings window: show this section (open_window with a section, while already open). */
@@ -206,6 +208,8 @@ export const shell = {
 	call: <T>(message: CallMessage) => invoke<T>("engine_call", { message }),
 	respond: (response: EngineResponse) => invoke<void>("engine_respond", { response }),
 	settingsGet: () => invoke<Settings>("settings_get"),
+	/** Tell the shell whether the eyes are awake; it reads the caret only then. */
+	eyesAwake: (awake: boolean) => (isTauri ? invoke<void>("eyes_awake", { awake }) : Promise.resolve()),
 	settingsSet: (settings: Settings) => invoke<Settings>("settings_set", { settings }),
 	/** One Settings page ("model" … "app") or "all" back at its defaults; resolves to the new settings. */
 	settingsReset: (scope: string) => invoke<Settings>("settings_reset", { scope }),
@@ -283,6 +287,9 @@ export const shell = {
 
 export const onEngine = (handler: (message: EngineMessage) => void) => listen<EngineMessage>("engine", handler);
 export const onUi = (handler: (event: UiEvent) => void) => listen<UiEvent>("ui", handler);
+/** The text caret of the app being typed in, in logical px from the main window's top-left (Lively eyes). */
+export const onCaret = (handler: (at: { x: number; y: number }) => void) => listen<{ x: number; y: number }>("caret", handler);
+
 export const onSettingsChanged = (handler: (settings: Settings) => void) => listen<Settings>("settings_changed", handler);
 
 export const onDownloadProgress = (handler: (progress: DownloadProgress) => void) =>

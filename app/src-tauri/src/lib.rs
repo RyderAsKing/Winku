@@ -5,6 +5,7 @@ mod clipboard_history;
 mod commands;
 mod drop;
 mod engine;
+mod eyes_fx;
 mod fullscreen;
 mod gaze;
 mod hint;
@@ -85,6 +86,7 @@ pub fn run() {
             commands::apply_launch_at_login(handle, current.launch_at_login);
             fullscreen::start(handle);
             hint::start(handle);
+            eyes_fx::start(handle);
             platform::watch_clipboard();
             update::start(handle);
             Ok(())
@@ -114,6 +116,7 @@ pub fn run() {
             commands::search_test,
             commands::settings_get,
             commands::settings_set,
+            commands::eyes_awake,
             commands::settings_reset,
             commands::pill_reset_position,
             commands::secret_set,

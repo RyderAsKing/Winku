@@ -6,7 +6,22 @@
 // reply never ends with the space that preceded the tag.
 import type { Mood } from "./protocol.ts";
 
-export const MOODS: readonly Mood[] = ["happy", "hearts", "neutral", "sad", "surprised", "thinking"];
+export const MOODS: readonly Mood[] = [
+	"happy",
+	"hearts",
+	"neutral",
+	"sad",
+	"surprised",
+	"thinking",
+	"curious",
+	"confused",
+	"proud",
+	"excited",
+	"annoyed",
+	"embarrassed",
+	"bored",
+	"wink",
+];
 
 const TAG = /<mood:([a-z_-]*)>/gi;
 /** A suffix that could still grow into a mood tag. */

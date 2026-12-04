@@ -5,6 +5,7 @@
 	import { cubicIn } from "svelte/easing";
 	import { fly } from "svelte/transition";
 	import { ms, pop } from "../lib/motion.ts";
+	import { shell } from "../lib/shell.ts";
 	import "../lib/theme.css";
 	import Attachments from "./Attachments.svelte";
 	import Connect from "./Connect.svelte";
@@ -109,6 +110,11 @@
 	// Loops (pulse, bounce) run while anything is showing or happening, not on the idle pill.
 	$effect(() => {
 		app.eyes.setBarVisible(barOpen || app.bubbleOpen || app.listening || app.busy || app.speaking);
+	});
+
+	// The shell reads the caret only while the eyes are awake.
+	$effect(() => {
+		void shell.eyesAwake(app.eyes.awake).catch(() => {});
 	});
 
 	// Tell the shell what is drawn. Growth is reported at once so nothing is clipped; shrinking

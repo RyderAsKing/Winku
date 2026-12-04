@@ -1,30 +1,44 @@
 import { describe, expect, test } from "bun:test";
-import { GAZE_REACH, gazeToward, TICKLE_COOLDOWN_MS, TickleDetector } from "../src/lib/eyes/gaze.ts";
+import { GAZE_MAX, gazeToward, TICKLE_COOLDOWN_MS, TickleDetector } from "../src/lib/eyes/gaze.ts";
 
 const EYE = 24;
 
 describe("gazeToward", () => {
 	test("a pointer on the eyes keeps them centred", () => {
 		expect(gazeToward(0, 0, EYE)).toEqual([0, 0]);
+		expect(gazeToward(1, 1, EYE)).toEqual([0, 0]);
 	});
-	test("far away, the eyes turn all the way, and never further", () => {
-		const [x, y] = gazeToward(5000, 0, EYE);
-		expect(x).toBeCloseTo(GAZE_REACH, 3);
+	test("looks toward the pointer", () => {
+		const [x, y] = gazeToward(200, 0, EYE);
+		expect(x).toBeGreaterThan(0);
 		expect(y).toBe(0);
-		const [dx, dy] = gazeToward(-3000, -3000, EYE);
-		expect(Math.hypot(dx, dy / 0.65)).toBeLessThanOrEqual(GAZE_REACH + 1e-3);
-		expect(dx).toBeLessThan(0);
-		expect(dy).toBeLessThan(0);
+		const [a, b] = gazeToward(-100, -100, EYE);
+		expect(a).toBeLessThan(0);
+		expect(b).toBeLessThan(0);
 	});
-	test("nearer, a smaller turn", () => {
-		expect(gazeToward(EYE * 2, 0, EYE)[0]).toBeLessThan(gazeToward(EYE * 8, 0, EYE)[0]);
+	test("turns more with distance, smoothly, and never past the range", () => {
+		let before = 0;
+		for (let px = 10; px <= 2000; px += 10) {
+			const x = gazeToward(px, 0, EYE)[0];
+			expect(x).toBeGreaterThanOrEqual(before);
+			// No sudden stop: each 10 px step changes the turn by a small amount.
+			expect(x - before).toBeLessThan(0.02);
+			before = x;
+		}
+		for (const [dx, dy] of [[1e6, 1e6], [-1e6, 5], [5, -1e6]]) {
+			const [x, y] = gazeToward(dx, dy, EYE);
+			expect(Math.abs(x)).toBeLessThanOrEqual(GAZE_MAX[0]);
+			expect(Math.abs(y)).toBeLessThanOrEqual(GAZE_MAX[1]);
+		}
+		expect(gazeToward(1e6, 0, EYE)[0]).toBeCloseTo(GAZE_MAX[0], 3);
 	});
-	test("vertical movement is a little smaller", () => {
-		expect(gazeToward(0, 5000, EYE)[1]).toBeCloseTo(GAZE_REACH * 0.65, 3);
+	test("bigger eyes reach further", () => {
+		expect(gazeToward(100, 0, EYE * 2)[0]).toBeLessThan(gazeToward(100, 0, EYE)[0]);
 	});
-	test("bad sizes don't produce NaN", () => {
+	test("bad sizes and positions don't produce NaN", () => {
 		expect(gazeToward(10, 10, 0)).toEqual([0, 0]);
 		expect(gazeToward(Number.NaN, 1, EYE)).toEqual([0, 0]);
+		expect(gazeToward(Number.POSITIVE_INFINITY, 1, EYE)).toEqual([0, 0]);
 	});
 });
 

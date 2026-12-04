@@ -51,8 +51,35 @@ export function dimsFor(size: EyeSize | undefined, screenW = Infinity): Dims {
 	return { ...d, wideW: Math.max(d.barW, Math.min(d.wideW, Math.floor(screenW / 2))) };
 }
 
-export function stageSize(d: Dims): { w: number; h: number } {
-	return { w: d.wideW, h: STRIP + d.pillH + GAP + d.bubbleMax };
+/** How far the hair reaches round the pill (Settings > Appearance), px (addons.ts `hairReach`):
+ * past its `left` and `right` sides, `above` its top edge, and `down` from its top edge (past the
+ * pill's height for hair that falls below it). */
+export interface HairRoom {
+	left: number;
+	right: number;
+	above: number;
+	down: number;
+}
+
+export const NO_HAIR: HairRoom = { left: 0, right: 0, above: 0, down: 0 };
+
+/** The strip on the pill's far side, px: `STRIP`, or taller while hair is on, so hair that rises
+ * above the pill (or, low on the screen, hair that falls below a pill `pillH` tall) fits in the
+ * window. The other way the hair has the bubble's room, and draws behind the bubble. */
+export function stripFor(layout: Pick<Layout, "above">, room: HairRoom = NO_HAIR, pillH = 0): number {
+	return Math.max(STRIP, Math.ceil(layout.above ? room.down - pillH : room.above));
+}
+
+/** The stage's room past the pill's outer side, px: what the hair needs past either side, so the
+ * pill can sit against either screen edge. The inner side is the stage itself. */
+export function sideFor(room: HairRoom = NO_HAIR): number {
+	return Math.ceil(Math.max(room.left, room.right));
+}
+
+/** The stage: `wideW` wide plus the room past the pill's outer side, and the strip, pill, gap and
+ * bubble tall. */
+export function stageSize(d: Dims, strip = STRIP, side = 0): { w: number; h: number } {
+	return { w: d.wideW + side, h: strip + d.pillH + GAP + d.bubbleMax };
 }
 
 /** Why the bar and bubble are Wide (GLOSSARY.md): reading back through the thread, or showing a
@@ -98,25 +125,76 @@ export interface Drawn {
 	headRoom?: number;
 	bubbleW?: number;
 	stripW?: number;
+	/** How far the drawn hair reaches around the pill, px; none while it isn't drawn (Hair.svelte). */
+	hair?: HairRoom;
+	/** The room kept around the pill while hair is on, drawn or not (`stripFor`, `sideFor`). */
+	hairRoom?: HairRoom;
+	/** How far the beard hangs below the pill, 0 while it isn't drawn (FaceParts.svelte). */
+	beardH?: number;
 }
 
 /** The head (pill or open bar), the floating meter in the strip and the bubble, in stage
  * coordinates. A bar taller than the pill takes its extra height from the bubble's room. */
-export function shapesFor(d: Dims, layout: Layout, { headW, headH, bubbleH, headRoom = headH, bubbleW = d.barW, stripW = 0 }: Drawn): Shape[] {
-	const stage = stageSize(d);
-	const x = (w: number) => (layout.alignRight ? stage.w - w : 0);
-	const shapes: Shape[] = [{ x: x(headW), y: layout.above ? stage.h - STRIP - headRoom : STRIP, w: headW, h: headRoom, r: d.pillH / 2 }];
-	if (stripW > 0) shapes.push({ x: x(stripW), y: layout.above ? stage.h - CHIP_H : 0, w: stripW, h: CHIP_H, r: CHIP_H / 2 });
+export function shapesFor(d: Dims, layout: Layout, { headW, headH, bubbleH, headRoom = headH, bubbleW = d.barW, stripW = 0, hair = NO_HAIR, hairRoom = NO_HAIR, beardH = 0 }: Drawn): Shape[] {
+	const strip = stripFor(layout, hairRoom, d.pillH);
+	const side = sideFor(hairRoom);
+	const stage = stageSize(d, strip, side);
+	// Everything hugs the pill's corner, `side` in from the stage's outer edge.
+	const x = (w: number) => (layout.alignRight ? stage.w - side - w : side);
+	const top = layout.above ? stage.h - strip - headRoom : strip;
+	const shapes: Shape[] = [{ x: x(headW), y: top, w: headW, h: headRoom, r: d.pillH / 2 }];
+	// The hair round the eyes: the whole drawing, past both sides of the eyes' pill-sized box (over
+	// the open bar on its inner side), above and down beside it. The eyes stay in the anchored
+	// corner however the bar grows, at the bar's bottom when it grows upward.
+	if (hair.above + hair.down > 0) {
+		const eyesTop = layout.above ? stage.h - strip - d.pillH : strip;
+		shapes.push(hairClip(d, x(d.pillW), eyesTop, hair));
+	}
+	// The beard hangs a little below the pill's end (less than the gap to the bubble).
+	if (beardH > 0) shapes.push({ x: x(d.pillW), y: top + headRoom - 2, w: d.pillW, h: beardH + 2, r: 0 });
+	// The strip's pills sit right by the pill, at the strip's near end.
+	if (stripW > 0) shapes.push({ x: x(stripW), y: layout.above ? stage.h - CHIP_H - (strip - STRIP) : strip - STRIP, w: stripW, h: CHIP_H, r: CHIP_H / 2 });
 	if (bubbleH <= 0) return shapes;
-	const h = Math.min(Math.ceil(bubbleH), stage.h - STRIP - headH - GAP);
-	const y = layout.above ? stage.h - STRIP - headH - GAP - h : STRIP + headH + GAP;
+	const h = Math.min(Math.ceil(bubbleH), stage.h - strip - headH - GAP);
+	const y = layout.above ? stage.h - strip - headH - GAP - h : strip + headH + GAP;
 	shapes.push({ x: x(bubbleW), y, w: bubbleW, h, r: BUBBLE_RADIUS });
 	return shapes;
 }
 
-/** The open bar (or transcript) folds back to the resting pill after this long with nothing
- * happening: no typing, pointer movement or scrolling over Winku, no reply or speech running. */
-export const IDLE_CLOSE_MS = 30_000;
+/** Auto-collapse (SPEC §3): how long the open bar (or transcript) waits with nothing happening
+ * before it folds back to the resting pill, or null when it never does. Seconds outside 5–1800
+ * read as the default, 30. */
+export function collapseAfter(eyes: { autoCollapse?: boolean; collapseSeconds?: number } | undefined): number | null {
+	if (eyes?.autoCollapse === false) return null;
+	const s = eyes?.collapseSeconds;
+	const seconds = typeof s === "number" && Number.isInteger(s) && s >= 5 && s <= 1800 ? s : 30;
+	return seconds * 1000;
+}
+
+/** What holds the open bar when its countdown runs out: the countdown starts over instead. */
+export interface CollapseHolds {
+	busy: boolean;
+	speaking: boolean;
+	listening: boolean;
+	needsConnect: boolean;
+	/** The pointer is resting on the bubble. */
+	bubbleHeld: boolean;
+	/** The message box holds text not sent yet. */
+	draft: boolean;
+}
+
+export function mayCollapse(h: CollapseHolds): boolean {
+	return !(h.busy || h.speaking || h.listening || h.needsConnect || h.bubbleHeld || h.draft);
+}
+
+/** How long the auto-collapse fold takes, in ms: slower than closing the bar by hand (190 ms). */
+export const AUTO_FOLD_MS = 520;
+
+/** The window region kept for the hair round the eyes' box (`eyesX`, `eyesTop`: its corner in
+ * stage px): the whole drawing on both sides, whether the bar is closed or open. */
+export function hairClip(d: Pick<Dims, "pillW">, eyesX: number, eyesTop: number, hair: HairRoom): Shape {
+	return { x: eyesX - hair.left, y: eyesTop - hair.above, w: d.pillW + hair.left + hair.right, h: hair.above + Math.max(hair.down, 2), r: 0 };
+}
 
 /** How long a reply bubble under the resting pill stays after the reply and its speech end.
  * null: it stays until dismissed (`Esc`, or a click elsewhere with the bar open), as a bubble

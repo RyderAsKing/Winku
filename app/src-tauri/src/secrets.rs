@@ -1,6 +1,7 @@
 //! Secrets kept in the OS credential store (Windows Credential Manager; Secret Service on
 //! Linux, Keychain on macOS) under service `winku`: the provider key (account `api-key`) and the
-//! Brave Search key (account `search-api-key`). They go to the engine in `configure` and never
+//! web search keys (`search-api-key` for Brave, `search-key-tavily`, `search-key-exa`,
+//! `search-key-serper`). They go to the engine in `configure` and never
 //! to the UI.
 
 use keyring::Entry;
@@ -14,6 +15,12 @@ pub enum Account {
     ApiKey,
     /// The Brave Search API key (`web_search`).
     SearchApiKey,
+    /// The Tavily key.
+    SearchKeyTavily,
+    /// The Exa key.
+    SearchKeyExa,
+    /// The Serper key.
+    SearchKeySerper,
 }
 
 impl Account {
@@ -22,6 +29,9 @@ impl Account {
         match account {
             None | Some("api-key") => Ok(Account::ApiKey),
             Some("search-api-key") => Ok(Account::SearchApiKey),
+            Some("search-key-tavily") => Ok(Account::SearchKeyTavily),
+            Some("search-key-exa") => Ok(Account::SearchKeyExa),
+            Some("search-key-serper") => Ok(Account::SearchKeySerper),
             Some(other) => Err(format!("unknown secret account {other:?}")),
         }
     }
@@ -30,6 +40,20 @@ impl Account {
         match self {
             Account::ApiKey => "api-key",
             Account::SearchApiKey => "search-api-key",
+            Account::SearchKeyTavily => "search-key-tavily",
+            Account::SearchKeyExa => "search-key-exa",
+            Account::SearchKeySerper => "search-key-serper",
+        }
+    }
+
+    /// The account holding a search provider's key; None for SearXNG and off (no key).
+    pub fn for_search_provider(provider: &str) -> Option<Self> {
+        match provider {
+            "brave" => Some(Account::SearchApiKey),
+            "tavily" => Some(Account::SearchKeyTavily),
+            "exa" => Some(Account::SearchKeyExa),
+            "serper" => Some(Account::SearchKeySerper),
+            _ => None,
         }
     }
 }
@@ -83,7 +107,41 @@ mod tests {
             Account::parse(Some("search-api-key")),
             Ok(Account::SearchApiKey)
         );
+        assert_eq!(
+            Account::parse(Some("search-key-tavily")),
+            Ok(Account::SearchKeyTavily)
+        );
+        assert_eq!(
+            Account::parse(Some("search-key-exa")),
+            Ok(Account::SearchKeyExa)
+        );
+        assert_eq!(
+            Account::parse(Some("search-key-serper")),
+            Ok(Account::SearchKeySerper)
+        );
         assert!(Account::parse(Some("other")).is_err());
         assert!(Account::parse(Some("")).is_err());
+    }
+
+    #[test]
+    fn each_keyed_provider_has_its_own_account() {
+        assert_eq!(
+            Account::for_search_provider("brave"),
+            Some(Account::SearchApiKey)
+        );
+        assert_eq!(
+            Account::for_search_provider("tavily"),
+            Some(Account::SearchKeyTavily)
+        );
+        assert_eq!(
+            Account::for_search_provider("exa"),
+            Some(Account::SearchKeyExa)
+        );
+        assert_eq!(
+            Account::for_search_provider("serper"),
+            Some(Account::SearchKeySerper)
+        );
+        assert_eq!(Account::for_search_provider("searxng"), None);
+        assert_eq!(Account::for_search_provider("off"), None);
     }
 }

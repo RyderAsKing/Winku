@@ -23,7 +23,7 @@
 		reduceMotion: boolean;
 		/** Microphone level while listening, 0…1. */
 		level?: number;
-		/** Battery saver: no hover ripple. */
+		/** No hover ripple (reduced motion). */
 		still?: boolean;
 		/** Hover intensity: scales the hover ripple. */
 		hoverStrength?: number;

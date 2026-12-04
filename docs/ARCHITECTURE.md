@@ -41,13 +41,13 @@ Defined in [`engine/src/protocol.ts`](../engine/src/protocol.ts), which is the s
 | `engine_respond` | `{ response: Response }` → `()` (answers a `permission` or `visual_show` Request) | 6 |
 | `settings_get` | `()` → `Settings` | 2 |
 | `settings_set` | `{ settings: Settings }` → `Settings`. Saves, re-registers hotkeys, sends `configure` if anything the engine uses changed. | 2 |
-| `settings_reset` | `{ scope: string }` → `Settings`. `scope` is a Settings page (`model`, `conversation`, `tools`, `speech`, `memory`, `actions`, `keys`, `eyes`, `app`) or `all`; resets it to defaults (provider and model ids always kept; `eyes` keeps pill positions; unknown fields kept), then does what `settings_set` does. Unknown scope rejects. | 2 |
+| `settings_reset` | `{ scope: string }` → `Settings`. `scope` is a Settings page (`model`, `conversation`, `tools`, `speech`, `memory`, `actions`, `keys`, `eyes`, `appearance`, `app`) or `all`; resets it to defaults (provider and model ids always kept; `eyes` keeps pill positions; unknown fields kept), then does what `settings_set` does. Unknown scope rejects. | 2 |
 | `pill_reset_position` | → `Settings`. Clears `eyes.positions` and moves the pill to its fresh-install position. | 2 |
 | `secret_set` | `{ apiKey, account? }` → `()`. `account` is `"api-key"` (default, the provider key) or `"search-api-key"` (Brave Search). Stored in Credential Manager, then `configure` is re-sent. | 2, 6 |
 | `secret_clear` | `{ account? }` → `()` | 2, 6 |
 | `secret_present` | `{ account? }` → `boolean` | 2, 6 |
 | `window_mode` | `{ mode: "pill" \| "bar" \| "transcript" }` → `()` (focus and visibility only) | 2 |
-| `window_shape` | `{ width, height, inset, shapes: { x, y, w, h }[] }` → `{ alignRight, above, room }` (the stage size, the strip on the pill's far side, and the shapes drawn on it, logical px from the stage's top-left; `room`: that strip is on the monitor's work area) | 2 |
+| `window_shape` | `{ width, height, inset, side, shapes: { x, y, w, h }[] }` → `{ alignRight, above, room }` (the stage size, the strip on the pill's far side, the room past the pill's outer side for long hair (0 without it; older UIs leave it out), and the shapes drawn on it, logical px from the stage's top-left; `room`: that strip is on the monitor's work area) | 2 |
 | `window_drag` | `{}` → void (the main window follows the mouse until the button comes up, then snaps and saves; see "Windows" below) | 2 |
 | `window_layout` | `{}` → `{ alignRight, above } \| null` (which way things grow from the pill) | 2 |
 | `open_window` | `{ name: "settings" \| "history", section? }` → `()`; `section` ("schedules") opens Settings on that section (a new window loads `settings.html?section=schedules`, which Settings reads when there is no `#section` hash; an open one gets `ui` `{ kind: "settings_section", section }`) | 2, 9 |
@@ -183,6 +183,11 @@ Owned by the shell (`app/src-tauri/src/settings.rs`); the TypeScript mirror is `
             "customColour": "#5EF6F0",                              // #RRGGBB, used when eyeColour is custom; bad reads as default
             "autoCollapse": true,                                   // fold the open bar to the pill after collapseSeconds idle
             "collapseSeconds": 30 },                                // 5-1800; out of range reads as 30
+  "appearance": { "hair": "none", "hairColour": "#5B3B2C",      // hair: none | tuft | bangs | bun | curly | spiky | swept | sidebangs | bob | long | waves | ponytail | pigtails (SPEC §4 Appearance)
+                  "mustache": "none", "mustacheColour": null,       // none | classic | handlebar | pencil | walrus; colour null = the hair colour
+                  "beard": "none", "beardColour": null,             // none | stubble | goatee | chinstrap | full; colour null = the hair colour
+                  "lashes": "none", "lashColour": null,             // none | feminine | masculine; colour null = automatic for the theme
+                  "brows": "none", "browColour": null },            // none | soft | natural | thick | arched; colour null = automatic. Unknown styles read as none, bad colours as the default
   "voice": { "stt": "moonshine-base", "tts": "supertonic", "ttsVoice": 5, "ttsSteps": 8, "ttsSpeed": 1.05, "osVoice": null, "reply": "mirror", "say": "enough", "listeningPaused": false },
   "search": { "provider": "off", "searxngUrl": "http://localhost:8080" },   // sent to the engine as search; unknown provider reads as off (the default: none chosen), a non-http(s) address as the default; a file without it loads as brave when a Brave key is saved
   "memory": { "recall": true, "tidy": true },   // sent to the engine as memoryRecall / memoryTidy

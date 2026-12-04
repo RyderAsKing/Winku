@@ -219,7 +219,8 @@ export const shell = {
 	windowMode: (mode: WindowMode) => invoke<void>("window_mode", { mode }),
 	/** The stage size and the shapes drawn on it (logical px). The window becomes the stage around
 	 * the pill, clipped to the shapes on Windows. Returns which way things grow. */
-	windowShape: (width: number, height: number, inset: number, shapes: Shape[]) => invoke<Layout>("window_shape", { width, height, inset, shapes }),
+	/** `inset`: the strip on the pill's far side; `side`: room past the pill's outer side (long hair). */
+	windowShape: (width: number, height: number, inset: number, side: number, shapes: Shape[]) => invoke<Layout>("window_shape", { width, height, inset, side, shapes }),
 	windowLayout: () => invoke<Layout | null>("window_layout"),
 	openWindow: (name: "settings" | "history", section?: SettingsSection) =>
 		invoke<void>("open_window", section ? { name, section } : { name }),

@@ -172,6 +172,125 @@ export function onFace(colour: string, theme: ThemeId): string {
 	return t.light ? darkenFor(colour, t.lo) : colour;
 }
 
+// Settings > Appearance (SPEC §4): every part off by default; an unknown style reads as "none".
+export const LASH_IDS = ["none", "feminine", "masculine"] as const;
+export type LashId = (typeof LASH_IDS)[number];
+export const BROW_IDS = ["none", "soft", "natural", "thick", "arched"] as const;
+export type BrowId = (typeof BROW_IDS)[number];
+export const HAIR_IDS = ["none", "tuft", "bangs", "bun", "curly", "spiky", "swept", "sidebangs", "bob", "long", "waves", "ponytail", "pigtails"] as const;
+export type HairId = (typeof HAIR_IDS)[number];
+export const MUSTACHE_IDS = ["none", "classic", "handlebar", "pencil", "walrus"] as const;
+export type MustacheId = (typeof MUSTACHE_IDS)[number];
+export const BEARD_IDS = ["none", "stubble", "goatee", "chinstrap", "full"] as const;
+export type BeardId = (typeof BEARD_IDS)[number];
+export const LASH_LABELS: Record<LashId, string> = { none: "None", feminine: "Feminine", masculine: "Masculine" };
+export const BROW_LABELS: Record<BrowId, string> = { none: "None", soft: "Soft", natural: "Natural", thick: "Thick", arched: "Arched" };
+export const HAIR_LABELS: Record<HairId, string> = { none: "None", tuft: "Tuft", bangs: "Bangs", bun: "Bun", curly: "Curly", spiky: "Spiky", swept: "Swept", sidebangs: "Side bangs", bob: "Bob", long: "Long", waves: "Waves", ponytail: "Ponytail", pigtails: "Pigtails" };
+export const MUSTACHE_LABELS: Record<MustacheId, string> = { none: "None", classic: "Classic", handlebar: "Handlebar", pencil: "Pencil", walrus: "Walrus" };
+export const BEARD_LABELS: Record<BeardId, string> = { none: "None", stubble: "Stubble", goatee: "Goatee", chinstrap: "Chinstrap", full: "Full" };
+
+const oneOf =
+	<T extends string>(ids: readonly T[]) =>
+	(id: string | undefined | null): T =>
+		(ids as readonly string[]).includes(id ?? "") ? (id as T) : ids[0]!;
+export const lashesOf = oneOf(LASH_IDS);
+export const browsOf = oneOf(BROW_IDS);
+export const hairOf = oneOf(HAIR_IDS);
+export const mustacheOf = oneOf(MUSTACHE_IDS);
+export const beardOf = oneOf(BEARD_IDS);
+
+export const DEFAULT_HAIR_COLOUR = "#5B3B2C";
+
+/** Hair colour swatches; any `#RRGGBB` is allowed through the picker. */
+export const HAIR_COLOURS = [
+	{ label: "Black", hex: "#1E1A1F" },
+	{ label: "Dark brown", hex: "#3A2720" },
+	{ label: "Brown", hex: "#5B3B2C" },
+	{ label: "Auburn", hex: "#7E3224" },
+	{ label: "Ginger", hex: "#C0622D" },
+	{ label: "Blonde", hex: "#D8B46A" },
+	{ label: "Grey", hex: "#9C9AA0" },
+	{ label: "Plum", hex: "#524668" },
+] as const;
+
+/** Settings > Appearance: every part's style and colour. `null` colours: the mustache and beard
+ * follow the hair, the lashes and brows take the automatic colour for the theme. */
+export interface Appearance {
+	hair: HairId;
+	hairColour: string;
+	mustache: MustacheId;
+	mustacheColour: string | null;
+	beard: BeardId;
+	beardColour: string | null;
+	lashes: LashId;
+	lashColour: string | null;
+	brows: BrowId;
+	browColour: string | null;
+}
+
+export function defaultAppearance(): Appearance {
+	return { hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, beard: "none", beardColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null };
+}
+
+const partColour = (v: unknown): string | null => (isHexColour(v) ? v.toUpperCase() : null);
+
+/**
+ * The appearance as the UI uses it, from whatever the settings hold: unknown styles read as
+ * "none", bad colours as the default.
+ */
+export function appearanceOf(raw: Partial<Record<keyof Appearance, unknown>> | undefined | null): Appearance {
+	const a = raw ?? {};
+	const str = (v: unknown) => (typeof v === "string" ? v : null);
+	return {
+		hair: hairOf(str(a.hair)),
+		hairColour: isHexColour(a.hairColour) ? a.hairColour.toUpperCase() : DEFAULT_HAIR_COLOUR,
+		mustache: mustacheOf(str(a.mustache)),
+		mustacheColour: partColour(a.mustacheColour),
+		beard: beardOf(str(a.beard)),
+		beardColour: partColour(a.beardColour),
+		lashes: lashesOf(str(a.lashes)),
+		lashColour: partColour(a.lashColour),
+		brows: browsOf(str(a.brows)),
+		browColour: partColour(a.browColour),
+	};
+}
+
+/** The colours each part is drawn in on `theme`: the hair's own, the mustache and beard's own or
+ * the hair's, and the lashes and brows' own or the automatic one (dark on a light face, a soft
+ * light colour on a dark one). */
+export function partColours(a: Appearance, theme: ThemeId): { hair: string; mustache: string; beard: string; lashes: string; brows: string } {
+	const auto = THEMES[theme].light ? "#2B2433" : "#F3EEFC";
+	return {
+		hair: a.hairColour,
+		mustache: a.mustacheColour ?? a.hairColour,
+		beard: a.beardColour ?? a.hairColour,
+		lashes: a.lashColour ?? auto,
+		brows: a.browColour ?? auto,
+	};
+}
+
+/** A gradient and accents made from one hair colour: lighter on top, darker below, a deeper
+ * shade for the locks behind, and a sheen that reads on light and dark colours alike. */
+export function hairInk(colour: string): { hi: string; lo: string; shade: string; edge: string; strand: string; shine: number } {
+	const c = isHexColour(colour) ? colour : DEFAULT_HAIR_COLOUR;
+	const light = luminance(c) > 0.35;
+	return {
+		hi: mix(c, "#FFFFFF", light ? 0.18 : 0.2),
+		lo: mix(c, "#000000", light ? 0.22 : 0.35),
+		shade: mix(c, "#000000", 0.5),
+		edge: light ? "rgb(40 26 16 / 0.35)" : "rgb(255 255 255 / 0.18)",
+		strand: `${mix(c, "#000000", light ? 0.42 : 0.55)}`,
+		shine: light ? 0.4 : 0.28,
+	};
+}
+
+/** `a` moved toward `b` by `t` (0–1), as `#RRGGBB`. */
+export function mix(a: string, b: string, t: number): string {
+	const x = rgb(a);
+	const y = rgb(b);
+	return toHex([0, 1, 2].map((i) => x[i]! + (y[i]! - x[i]!) * t) as [number, number, number]);
+}
+
 // ── eye colour ──
 
 export const FIXED_COLOURS = {

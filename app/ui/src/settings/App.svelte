@@ -39,6 +39,8 @@
 	import { duplicates } from "../lib/hotkey.ts";
 	import "../lib/theme.css";
 	import { applyFaceTheme, followSystemScheme } from "../lib/appearance.svelte.ts";
+	import { appearanceOf } from "../lib/appearance.ts";
+	import AppearancePicker from "../lib/eyes/AppearancePicker.svelte";
 	import LookPicker from "../lib/eyes/LookPicker.svelte";
 	import { defaultSettings } from "../lib/defaults.ts";
 	import type { SearchProvider, Settings } from "../lib/settings.ts";
@@ -78,7 +80,7 @@
 	let settings = $state<Settings | null>(null);
 	// The page follows the OS scheme; Winku's theme shows only in the pill previews (SPEC §4).
 	$effect(() => followSystemScheme());
-	$effect(() => applyFaceTheme(settings?.eyes));
+	$effect(() => applyFaceTheme(settings));
 	let hasKey = $state(false);
 	let providers: ProviderInfo[] = $state([]);
 	let models: ModelInfo[] = $state([]);
@@ -846,6 +848,7 @@
 		{ id: "actions", name: "Actions", desc: "Select text in any app, then press the action's key.", alert: false },
 		{ id: "keys", name: "Keys", desc: "Click a key, then press the new combination. Esc cancels.", alert: keysAlert },
 		{ id: "eyes", name: "Eyes", desc: "How Winku sits on your screen.", alert: false },
+		{ id: "appearance", name: "Appearance", desc: "Hair, eyebrows, eyelashes, eye colour, mustache and beard.", alert: false },
 		{
 			id: "schedules",
 			name: "Schedules",
@@ -854,12 +857,12 @@
 		},
 		{ id: "app", name: "App", desc: "Startup and updates.", alert: false },
 	]);
-	const pageIds = ["model", "conversation", "tools", "speech", "memory", "actions", "keys", "eyes", "schedules", "app"];
+	const pageIds = ["model", "conversation", "tools", "speech", "memory", "actions", "keys", "eyes", "appearance", "schedules", "app"];
 	/** The section list, in three short groups so it reads at a glance. */
 	const NAV_GROUPS = [
 		{ label: "Assistant", ids: ["model", "conversation", "tools", "memory"] },
 		{ label: "Controls", ids: ["speech", "actions", "keys"] },
-		{ label: "Winku", ids: ["eyes", "schedules", "app"] },
+		{ label: "Winku", ids: ["eyes", "appearance", "schedules", "app"] },
 	];
 	const fromHash = () => {
 		// open_window with a section opens settings.html?section=… (window.rs); the hash wins after that.
@@ -911,7 +914,7 @@
 	}
 
 	/** Pages the shell can reset (settings::RESET_SCOPES); others show no Reset group. */
-	const RESET_PAGES = ["model", "conversation", "tools", "speech", "memory", "actions", "keys", "eyes", "app"];
+	const RESET_PAGES = ["model", "conversation", "tools", "speech", "memory", "actions", "keys", "eyes", "appearance", "app"];
 
 	function go(id: string) {
 		confirmReset = null;
@@ -1745,6 +1748,15 @@
 				<h3>Look</h3>
 				<div class="group">
 					<LookPicker eyes={settings.eyes} onchange={(patch) => save({ eyes: { ...settings!.eyes, ...patch } }, 120)} />
+				</div>
+			{:else if page === "appearance"}
+				<div class="group">
+					<AppearancePicker
+						eyes={settings.eyes}
+						appearance={appearanceOf(settings.appearance)}
+						oneyes={(patch) => save({ eyes: { ...settings!.eyes, ...patch } }, 120)}
+						onchange={(patch) => save({ appearance: { ...appearanceOf(settings!.appearance), ...patch } }, 120)}
+					/>
 				</div>
 			{:else if page === "schedules"}
 				{#if tasks.length === 0}

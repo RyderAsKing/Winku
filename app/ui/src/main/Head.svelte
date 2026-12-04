@@ -452,6 +452,14 @@
 		left: auto;
 		right: var(--pill-w);
 	}
+	/* On the eyes' side the message box and meter keep clear of any lock of hair falling over the
+	   bar (App.svelte). */
+	.head:not(.right) .body {
+		padding-left: var(--hair-in, 0px);
+	}
+	.head.right .body {
+		padding-right: var(--hair-in, 0px);
+	}
 	.field {
 		flex: 1;
 		min-width: 0;

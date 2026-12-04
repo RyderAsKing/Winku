@@ -92,7 +92,7 @@
 		gap: 2px;
 		padding: 7px 12px;
 		border-radius: 14px;
-		background: rgb(255 255 255 / 0.07);
+		background: rgb(var(--ink) / 0.07);
 	}
 	.user p {
 		margin: 0;
@@ -138,7 +138,7 @@
 		min-width: 0;
 		padding: 2px 7px;
 		border-radius: 6px;
-		background: rgb(255 255 255 / 0.06);
+		background: rgb(var(--ink) / 0.06);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -151,7 +151,7 @@
 		overflow: auto;
 		font-family: var(--mono);
 		font-size: 11px;
-		background: rgb(0 0 0 / 0.32);
+		background: var(--code-bg);
 		border-radius: 8px;
 		color: var(--muted);
 	}

@@ -125,3 +125,8 @@ pub fn watch_clipboard() {}
 pub fn clipboard_summary() -> Option<crate::clipboard::Summary> {
     None
 }
+
+/// The window's own scale; unknown here, so callers use the monitor's.
+pub fn window_scale(_window: WindowHandle) -> Option<f64> {
+    None
+}

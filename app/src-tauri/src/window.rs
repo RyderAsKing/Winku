@@ -202,10 +202,36 @@ pub fn default_pill_position(primary: &MonitorInfo, pill: (f64, f64)) -> (f64, f
     )
 }
 
+/// The stage's margins around the pill (SPEC §4, Appearance): `far`, the strip on the pill's far
+/// side (above it, or below when `above`), and `side`, room past the pill's outer side for long
+/// hair (0 without it). Logical px from the UI; scaled to physical px with `* scale`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Inset {
+    pub far: f64,
+    pub side: f64,
+}
+
+impl From<f64> for Inset {
+    fn from(far: f64) -> Self {
+        Self { far, side: 0.0 }
+    }
+}
+
+impl std::ops::Mul<f64> for Inset {
+    type Output = Inset;
+    fn mul(self, scale: f64) -> Inset {
+        Inset {
+            far: self.far * scale,
+            side: self.side * scale,
+        }
+    }
+}
+
 /// Things grow toward the middle of the monitor: left when the pill is on the right half, and up
-/// when it sits in the lower 40% of the work area. `inset`: the stage's strip on the far side of
-/// the pill, physical px; `room` says whether it fits on the work area.
-pub fn layout_for(anchor: Rect, work: Rect, inset: f64) -> Layout {
+/// when it sits in the lower 40% of the work area. `inset`: the stage's margins (physical px);
+/// `room` says whether the strip on the far side fits on the work area.
+pub fn layout_for(anchor: Rect, work: Rect, inset: impl Into<Inset>) -> Layout {
+    let inset = inset.into().far;
     let above = anchor.y + anchor.h / 2.0 > work.y + work.h * 0.6;
     Layout {
         align_right: anchor.x + anchor.w / 2.0 > work.x + work.w / 2.0,
@@ -219,17 +245,19 @@ pub fn layout_for(anchor: Rect, work: Rect, inset: f64) -> Layout {
 }
 
 /// The stage (the whole window) of `size` with the pill `anchor` in the corner `layout` names,
-/// `inset` px in from the top (or the bottom, when `above`): the strip on the pill's far side.
-pub fn stage_rect(anchor: Rect, size: (f64, f64), layout: Layout, inset: f64) -> Rect {
+/// `inset.far` px in from the top (or the bottom, when `above`): the strip on the pill's far side,
+/// and `inset.side` px in from the stage's outer side edge.
+pub fn stage_rect(anchor: Rect, size: (f64, f64), layout: Layout, inset: impl Into<Inset>) -> Rect {
+    let inset = inset.into();
     let x = if layout.align_right {
-        anchor.right() - size.0
+        anchor.right() + inset.side - size.0
     } else {
-        anchor.x
+        anchor.x - inset.side
     };
     let y = if layout.above {
-        anchor.bottom() + inset - size.1
+        anchor.bottom() + inset.far - size.1
     } else {
-        anchor.y - inset
+        anchor.y - inset.far
     };
     Rect {
         x,
@@ -241,16 +269,17 @@ pub fn stage_rect(anchor: Rect, size: (f64, f64), layout: Layout, inset: f64) ->
 
 /// Where the pill is inside a window at `window`: the inverse of `stage_rect`. A pill-sized
 /// window is its own anchor (`inset` 0).
-pub fn anchor_in(window: Rect, pill: (f64, f64), layout: Layout, inset: f64) -> Rect {
+pub fn anchor_in(window: Rect, pill: (f64, f64), layout: Layout, inset: impl Into<Inset>) -> Rect {
+    let inset = inset.into();
     let x = if layout.align_right {
-        window.right() - pill.0
+        window.right() - inset.side - pill.0
     } else {
-        window.x
+        window.x + inset.side
     };
     let y = if layout.above {
-        window.bottom() - inset - pill.1
+        window.bottom() - inset.far - pill.1
     } else {
-        window.y + inset
+        window.y + inset.far
     };
     Rect {
         x,
@@ -294,8 +323,9 @@ pub fn rest_anchor(
     pill: (f64, f64),
     window: Rect,
     layout: Layout,
-    inset: f64,
+    inset: impl Into<Inset>,
 ) -> Option<(Rect, MonitorInfo)> {
+    let inset = inset.into();
     let first = monitor_at(monitors, window.x, window.y)?;
     let pill = scaled(pill, first.scale);
     let dropped = anchor_in(window, pill, layout, inset * first.scale);
@@ -472,11 +502,13 @@ struct View {
     stage: Option<(f64, f64)>,
     /// The window spans the stage (rather than just the pill).
     staged: bool,
-    /// The stage's strip on the far side of the pill, logical px, as the UI reported it.
-    inset: f64,
+    /// The stage's margins around the pill, logical px, as the UI reported them.
+    inset: Inset,
     /// Where the last bring left the pill. Settling a window still there keeps it off the edge
     /// snap, which would pull it away from the pointer.
     brought: Option<Rect>,
+    /// The shapes the UI last reported, logical px: the clip is rebuilt from them after a drag.
+    shapes: Vec<Shape>,
 }
 
 impl Default for WindowState {
@@ -714,12 +746,12 @@ pub struct Shape {
 
 /// The UI reports its stage size and the shapes it is drawing (pill or bar, bubble). The window
 /// becomes the stage around the pill, clipped to the shapes on Windows and X11. Elsewhere there is
-/// no clipping, so a bare pill keeps a pill-sized window. `inset`: the stage's strip on the far side
-/// of the pill, logical px. Returns which way things grow.
+/// no clipping, so a bare pill keeps a pill-sized window. `inset`: the stage's margins around the
+/// pill, logical px. Returns which way things grow.
 pub fn set_shape(
     app: &AppHandle,
     stage: (f64, f64),
-    inset: f64,
+    inset: Inset,
     shapes: &[Shape],
 ) -> Result<Layout, String> {
     let window = main_window(app)?;
@@ -750,21 +782,53 @@ pub fn set_shape(
     };
     view.layout = Some(layout);
     apply_view(&window, &mut view, &monitor)?;
-    if let Some(hwnd) = handle(&window) {
-        let s = monitor.scale;
-        let rects: Vec<crate::platform::RoundRect> = shapes
-            .iter()
-            .map(|r| crate::platform::RoundRect {
-                left: (r.x * s).floor() as i32,
-                top: (r.y * s).floor() as i32,
-                right: ((r.x + r.w) * s).ceil() as i32,
-                bottom: ((r.y + r.h) * s).ceil() as i32,
-                radius: (r.r * s).round() as i32,
-            })
-            .collect();
-        crate::platform::set_window_region(hwnd, &rects);
+    view.shapes = shapes.to_vec();
+    drop(view);
+    // Mid-drag the window has no clip (see `start_drag`); the drop puts it back.
+    if !state.dragging.load(Ordering::SeqCst) {
+        clip_to_shapes(&window, shapes, monitor.scale);
     }
     Ok(layout)
+}
+
+/// Clips the window to `shapes` (logical px). They are scaled by the DPI Windows gives the window
+/// itself, which follows where most of the window is and can differ from the monitor under the
+/// pill, since the transparent stage is much bigger than the pill; `fallback` when it is unknown.
+fn clip_to_shapes(window: &WebviewWindow, shapes: &[Shape], fallback: f64) {
+    let Some(hwnd) = handle(window) else { return };
+    let s = crate::platform::window_scale(hwnd).unwrap_or(fallback);
+    crate::platform::set_window_region(hwnd, &region_rects(shapes, s));
+}
+
+/// The shapes in window px at scale `s`, rounded outward so the edges are never cut.
+fn region_rects(shapes: &[Shape], s: f64) -> Vec<crate::platform::RoundRect> {
+    shapes
+        .iter()
+        .map(|r| crate::platform::RoundRect {
+            left: (r.x * s).floor() as i32,
+            top: (r.y * s).floor() as i32,
+            right: ((r.x + r.w) * s).ceil() as i32,
+            bottom: ((r.y + r.h) * s).ceil() as i32,
+            radius: (r.r * s).round() as i32,
+        })
+        .collect()
+}
+
+/// Puts the clip back from the last reported shapes (after a drag).
+fn reclip(app: &AppHandle) {
+    let Ok(window) = main_window(app) else { return };
+    let shapes = app.state::<WindowState>().view().shapes.clone();
+    if shapes.is_empty() {
+        return;
+    }
+    let fallback = window.scale_factor().unwrap_or(1.0);
+    clip_to_shapes(&window, &shapes, fallback);
+}
+
+/// The pill's centre on screen, physical px; None until it is placed.
+pub fn pill_centre(app: &AppHandle) -> Option<(f64, f64)> {
+    let anchor = app.state::<WindowState>().view().anchor?;
+    Some((anchor.x + anchor.w / 2.0, anchor.y + anchor.h / 2.0))
 }
 
 /// Which way things grow right now.
@@ -865,7 +929,11 @@ pub fn start_drag(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<WindowState>();
     let (anchor, layout, inset) = {
         let view = state.view();
-        let inset = if view.staged { view.inset } else { 0.0 };
+        let inset = if view.staged {
+            view.inset
+        } else {
+            Inset::default()
+        };
         (view.anchor, view.placed.or(view.layout), inset)
     };
     let (Some(anchor), Some(layout), Some(cursor), Some(rect)) = (
@@ -879,6 +947,12 @@ pub fn start_drag(app: &AppHandle) -> Result<(), String> {
     if state.dragging.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
+    // No clip while it moves. The clip is in window pixels, and crossing onto a monitor with
+    // another scale (or the big transparent stage crossing before the pill does) makes Windows
+    // resize the window for the new DPI: the old clip would then cut the pill out until the UI
+    // caught up, so it vanished and popped back. The rest of the stage is transparent, and the
+    // button is held, so nothing else can be clicked meanwhile.
+    crate::platform::set_window_region(hwnd, &[]);
     // The eyes blush while they are held (the Held motion).
     emit_held(app, true);
     // A running bring glide sees `dragging` and stops; the drag decides where the pill rests.
@@ -968,9 +1042,11 @@ pub fn start_drag(app: &AppHandle) -> Result<(), String> {
                 .store(false, Ordering::SeqCst);
             emit_held(&handle, false);
             settle_pill(&handle);
+            reclip(&handle);
         };
         if app.run_on_main_thread(finish).is_err() {
             state.dragging.store(false, Ordering::SeqCst);
+            reclip(&app);
             emit_held(&app, false);
         }
     });
@@ -1034,7 +1110,11 @@ fn settle_pill(app: &AppHandle) {
         return;
     };
     let all = monitors(&window);
-    let inset = if view.staged { view.inset } else { 0.0 };
+    let inset = if view.staged {
+        view.inset
+    } else {
+        Inset::default()
+    };
     // Still where a bring left it: keep it beside the pointer rather than snapping it.
     let brought = view.brought.filter(|b| {
         let scale = monitor_at(&all, rect.x, rect.y).map_or(1.0, |m| m.scale);
@@ -1063,6 +1143,8 @@ fn settle_pill(app: &AppHandle) {
         emit_layout(app, next);
     }
     save_position(app, &all, anchor);
+    // On another monitor now, a fullscreen app may hide it, or stop hiding it.
+    crate::fullscreen::refresh(app);
 }
 
 fn emit_held(app: &AppHandle, active: bool) {
@@ -1283,6 +1365,30 @@ pub fn open_page(app: &AppHandle, page: Page, section: Option<&str>) -> Result<(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_clip_scales_shapes_and_rounds_outward() {
+        let pill = Shape {
+            x: 10.0,
+            y: 5.0,
+            w: 92.0,
+            h: 56.0,
+            r: 28.0,
+        };
+        let at = |s| region_rects(&[pill], s)[0];
+        let one = at(1.0);
+        assert_eq!(
+            (one.left, one.top, one.right, one.bottom, one.radius),
+            (10, 5, 102, 61, 28)
+        );
+        // 150%: a window that moved to the other monitor gets a clip one and a half times as big.
+        let big = at(1.5);
+        assert_eq!(
+            (big.left, big.top, big.right, big.bottom, big.radius),
+            (15, 7, 153, 92, 42)
+        );
+    }
+
     use super::*;
 
     fn monitor(x: f64, y: f64, w: f64, h: f64, scale: f64) -> MonitorInfo {
@@ -1458,13 +1564,29 @@ mod tests {
                 above,
                 room: true,
             };
-            for inset in [0.0, 38.0] {
+            // Long hair adds room past the pill's outer side too (`side`).
+            let insets = [
+                Inset::from(0.0),
+                Inset::from(38.0),
+                Inset {
+                    far: 38.0,
+                    side: 12.0,
+                },
+            ];
+            for inset in insets {
                 let stage = stage_rect(anchor, (400.0, 424.0), layout, inset);
                 assert_eq!(
                     anchor_in(stage, (92.0, 56.0), layout, inset),
                     anchor,
-                    "{layout:?} {inset}"
+                    "{layout:?} {inset:?}"
                 );
+                // The outer side margin is outside the pill, on its outer side only.
+                let outer = if align_right {
+                    stage.right() - anchor.right()
+                } else {
+                    anchor.x - stage.x
+                };
+                assert_eq!(outer, inset.side);
             }
         }
         let right_below = Layout {

@@ -223,7 +223,7 @@
 		transition: border-color 120ms ease;
 	}
 	.trigger:hover:not(:disabled) {
-		border-color: rgb(255 255 255 / 0.32);
+		border-color: rgb(var(--ink) / 0.32);
 	}
 	.trigger:focus-visible,
 	.open .trigger {
@@ -268,7 +268,7 @@
 		padding: 4px;
 		border-radius: 10px;
 		border: 1px solid var(--line-strong);
-		background: #1a1d26;
+		background: var(--menu);
 		box-shadow: 0 10px 28px rgb(0 0 0 / 0.45);
 		outline: none;
 		overscroll-behavior: contain;
@@ -306,7 +306,7 @@
 		cursor: pointer;
 	}
 	.option.active {
-		background: rgb(255 255 255 / 0.07);
+		background: rgb(var(--ink) / 0.07);
 	}
 	.option.selected .label {
 		color: var(--accent);

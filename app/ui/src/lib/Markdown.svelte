@@ -82,7 +82,7 @@
 		font-size: 11px;
 		border-radius: 6px;
 		border: 0;
-		background: rgb(255 255 255 / 0.07);
+		background: rgb(var(--ink) / 0.07);
 		color: var(--muted);
 		cursor: pointer;
 	}

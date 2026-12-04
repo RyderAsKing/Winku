@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Env, FrameClock, getFps, setFps } from "../src/lib/eyes/clock.ts";
+import { type Env, FrameClock } from "../src/lib/eyes/clock.ts";
 
 /** A fake display and timer queue: `run(ms)` advances time, delivering vsync frames and timeouts. */
 function display(hz = 60) {
@@ -58,9 +58,8 @@ function display(hz = 60) {
 
 /** Draw times over `seconds` by a loop that asks for the next frame each time. */
 function drawsAt(fps: number, seconds = 10, hz = 60) {
-	setFps(fps);
 	const d = display(hz);
-	const clock = new FrameClock(d.env);
+	const clock = new FrameClock(d.env, fps);
 	const times: number[] = [];
 	const draw = (now: number) => {
 		times.push(now);
@@ -94,16 +93,7 @@ describe("FrameClock", () => {
 		for (const g of gaps) expect(g).toBeGreaterThanOrEqual(60);
 		expect(times.at(-1)).toBeGreaterThan(1900);
 	});
-	test("anything else reads as 30", () => {
-		setFps(60);
-		expect(getFps()).toBe(30);
-		setFps(undefined);
-		expect(getFps()).toBe(30);
-		setFps(24);
-		expect(getFps()).toBe(24);
-	});
 	test("a waiting request is not doubled, cancel stops it, and it can restart", () => {
-		setFps(30);
 		const d = display();
 		const clock = new FrameClock(d.env);
 		let calls = 0;
@@ -120,9 +110,8 @@ describe("FrameClock", () => {
 		expect(calls).toBe(1);
 	});
 	test("cancel also stops a sleeping request", () => {
-		setFps(15);
 		const d = display();
-		const clock = new FrameClock(d.env);
+		const clock = new FrameClock(d.env, 15);
 		let calls = 0;
 		const draw = () => {
 			calls++;
@@ -137,9 +126,8 @@ describe("FrameClock", () => {
 		expect(calls).toBe(1);
 	});
 	test("after a long idle the first frame draws at once", () => {
-		setFps(15);
 		const d = display();
-		const clock = new FrameClock(d.env);
+		const clock = new FrameClock(d.env, 15);
 		const seen: number[] = [];
 		clock.request((t) => seen.push(t));
 		d.run(100);

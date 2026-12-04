@@ -119,7 +119,7 @@
 		min-width: 0;
 		padding: 10px 14px;
 		border-radius: 12px;
-		background: rgb(0 0 0 / 0.32);
+		background: var(--code-bg);
 	}
 	/* Nothing shows until the page has loaded: the finished visual arrives in one step. */
 	.visual:not(.loaded) {
@@ -133,7 +133,7 @@
 		padding: 3px 9px;
 		border: 0;
 		border-radius: 999px;
-		background: rgb(14 16 21 / 0.82);
+		background: rgb(var(--surface-rgb) / 0.82);
 		color: var(--muted);
 		font-size: 11px;
 		cursor: pointer;

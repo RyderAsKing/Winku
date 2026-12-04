@@ -1,7 +1,7 @@
 <script lang="ts">
-	// Settings > Appearance (SPEC §4): hair, eyebrows, eyelashes, eye colour, mustache and beard on
-	// one page, under a preview of the pill on the chosen theme that shows each pick at once. Every
-	// part has its own colour. The preview is a still pill (nothing animates here).
+	// Settings > Appearance > Look (SPEC §4): the theme, then hair, eyebrows, eyelashes, eye colour,
+	// mustache and beard, under a preview of the pill on the chosen theme that shows each pick at
+	// once. Every part has its own colour. The preview is a still pill (nothing animates here).
 	import {
 		type Appearance,
 		BEARD_IDS,
@@ -23,8 +23,11 @@
 		MUSTACHE_LABELS,
 		partColours,
 		restingTint,
+		THEME_IDS,
+		THEMES,
 		themeOf,
 		themeStyle,
+		type ThemeId,
 	} from "../appearance.ts";
 	import type { Settings } from "../settings.ts";
 	import { SIZES } from "../../main/stage.ts";
@@ -45,7 +48,7 @@
 		onchange: (patch: Partial<Appearance>) => void;
 	} = $props();
 
-	/** The pill at the size chosen in Settings > Eyes > Size, as it is on screen. */
+	/** The pill at the size chosen in Settings > Appearance > Size, as it is on screen. */
 	const d = $derived(SIZES[eyes.size] ?? SIZES.small);
 
 	const theme = $derived(themeOf(eyes.theme));
@@ -102,6 +105,24 @@
 			<Hair kind={appearance.hair} pillW={d.pillW} colour={inks.hair} />
 			<FaceParts mustache={appearance.mustache} beard={appearance.beard} pillW={d.pillW} pillH={d.pillH} mustacheColour={inks.mustache} beardColour={inks.beard} />
 		</div>
+		<div class="sample" aria-hidden="true">
+			<span class="bubble">Hello, this is how replies look.</span>
+		</div>
+	</div>
+
+	<div class="block">
+		<span class="title" id="theme-label">Theme</span>
+		<div class="swatches" role="radiogroup" aria-labelledby="theme-label">
+			{#each THEME_IDS as id (id)}
+				{@const t = THEMES[id]}
+				<button type="button" role="radio" aria-checked={eyes.theme === id} class="chipbtn" class:on={eyes.theme === id} onclick={() => oneyes({ theme: id satisfies ThemeId })}>
+					<span class="chip theme" style:background="linear-gradient(to bottom, {t.hi}, {t.lo})" style:border-color={t.light ? "rgb(20 30 50 / 0.3)" : t.accent}>
+						<span class="dot" style:background={t.accent}></span>
+					</span>
+					{t.label}
+				</button>
+			{/each}
+		</div>
 	</div>
 
 	<!-- Every part on one page, in the order they sit on the face, top to bottom. -->
@@ -155,7 +176,19 @@
 		/* Its own stacking context, so the back hair sits behind the pill, not behind this panel. */
 		isolation: isolate;
 		display: flex;
+		align-items: center;
 		justify-content: center;
+		gap: 16px;
+		flex-wrap: wrap;
+	}
+	.bubble {
+		display: inline-block;
+		padding: 10px 14px;
+		border-radius: 18px;
+		background: rgb(var(--surface-rgb) / 0.88);
+		border: 1px solid var(--line);
+		color: var(--text);
+		font-size: 13px;
 	}
 	.pill {
 		position: relative;
@@ -227,6 +260,14 @@
 		border-radius: 50%;
 		border: 1px solid var(--line-strong);
 		flex: none;
+	}
+	.chip.theme {
+		position: relative;
+	}
+	.chip .dot {
+		position: absolute;
+		inset: 6px;
+		border-radius: 50%;
 	}
 	.rainbow {
 		background: conic-gradient(#c4ffe8, #5ef6f0, #3cc6ff, #7c7cff, #c4ffe8);

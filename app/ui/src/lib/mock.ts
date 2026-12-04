@@ -543,8 +543,7 @@ export function createMockShell(): ShellImpl {
 					const thinking = <T extends { thinking: ThinkingLevel } | null | undefined>(m: T) => (m ? { ...m, thinking: "medium" as ThinkingLevel } : m);
 					if (scope === "all") settings = { ...d, provider: s.provider, main: thinking(s.main), quick: thinking(s.quick) };
 					else if (scope === "model") settings = { ...s, main: thinking(s.main), quick: thinking(s.quick) };
-					else if (scope === "eyes") settings = { ...s, eyes: { ...d.eyes, positions: s.eyes.positions, eyeColour: s.eyes.eyeColour, customColour: s.eyes.customColour } };
-					else if (scope === "appearance") settings = { ...s, appearance: d.appearance, eyes: { ...s.eyes, eyeColour: d.eyes.eyeColour, customColour: d.eyes.customColour } };
+					else if (scope === "appearance") settings = { ...s, appearance: d.appearance, eyes: { ...d.eyes, positions: s.eyes.positions } };
 					else if (fields[scope]) settings = { ...s, ...Object.fromEntries(fields[scope].map((k) => [k, d[k]])) };
 					else throw `unknown settings scope: ${scope}`;
 					emit("settings_changed", settings);

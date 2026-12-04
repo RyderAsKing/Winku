@@ -739,7 +739,7 @@ const QUICK_THINKING: &str = "off";
 
 /// Scopes `reset` accepts: the Settings pages, and `all`.
 #[cfg(test)]
-pub const RESET_SCOPES: [&str; 11] = [
+pub const RESET_SCOPES: [&str; 10] = [
     "model",
     "conversation",
     "tools",
@@ -747,14 +747,13 @@ pub const RESET_SCOPES: [&str; 11] = [
     "memory",
     "actions",
     "keys",
-    "eyes",
     "appearance",
     "app",
     "all",
 ];
 
 /// `current` with one Settings page (or everything) back at its defaults. The provider and the
-/// chosen model ids are never reset; `eyes` keeps the pill positions; unknown (`extra`) fields
+/// chosen model ids are never reset; `appearance` keeps the pill positions; unknown (`extra`) fields
 /// are kept everywhere. `all` also resets positions, voice profiles and the rest.
 pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
     let d = Settings::default();
@@ -793,21 +792,12 @@ pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
             fresh!(hotkeys.extra);
             s.leader_key = d.leader_key;
         }
-        "eyes" => {
-            // The pill's position has its own reset, and the eye colour lives on Appearance.
+        "appearance" => {
+            // Every eye setting and every part; the pill's position has its own reset.
             let positions = std::mem::take(&mut s.eyes.positions);
-            let colour = (
-                std::mem::take(&mut s.eyes.eye_colour),
-                std::mem::take(&mut s.eyes.custom_colour),
-            );
             fresh!(eyes.extra);
             s.eyes.positions = positions;
-            (s.eyes.eye_colour, s.eyes.custom_colour) = colour;
-        }
-        "appearance" => {
             fresh!(appearance.extra);
-            s.eyes.eye_colour = d.eyes.eye_colour;
-            s.eyes.custom_colour = d.eyes.custom_colour;
         }
         "app" => {
             s.launch_at_login = d.launch_at_login;
@@ -1487,18 +1477,12 @@ mod tests {
         assert_eq!(s.leader_key, None);
         assert!(s.actions.is_empty());
 
-        let s = r("eyes");
-        assert_eq!(s.eyes.size, d.eyes.size);
-        assert_eq!(s.eyes.positions.len(), 1);
-        assert_eq!(s.eyes.eye_colour, "pink");
-        assert_eq!(s.appearance.hair, "bob");
-        assert_eq!(s.leader_key.as_deref(), Some("F13"));
-
         let s = r("appearance");
         assert_eq!(s.appearance, d.appearance);
         assert_eq!(s.eyes.eye_colour, d.eyes.eye_colour);
-        assert_eq!(s.eyes.size, "large");
+        assert_eq!(s.eyes.size, d.eyes.size);
         assert_eq!(s.eyes.positions.len(), 1);
+        assert_eq!(s.leader_key.as_deref(), Some("F13"));
 
         let s = r("app");
         assert!(s.launch_at_login);

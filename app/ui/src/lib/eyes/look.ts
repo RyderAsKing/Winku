@@ -40,7 +40,7 @@ export type EyeState =
 	| "cleared"
 	| "sleeping"
 	| "drawing"
-	/** The pointer rests on the pill (Settings > Eyes > Motion > Hover). */
+	/** The pointer rests on the pill. */
 	| "hover"
 	/** Shaking the mouse, pressure 0.15–0.4 (Confusion): startled, jiggling side to side. */
 	| "rattled"
@@ -150,7 +150,7 @@ export interface Look {
 	loop: "none" | "pulse" | "bounce" | "plot";
 }
 
-/** `hover` scales the hover look (Settings > Eyes > Motion > Hover intensity, 1 = as designed). */
+/** `hover` scales the hover look (1 = as designed). */
 export function lookFor(state: EyeState, tint: string, hover = 1): Look {
 	const base: Look = {
 		colour: STATE_COLOURS[state] ?? tint,

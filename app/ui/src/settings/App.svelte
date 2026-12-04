@@ -41,7 +41,6 @@
 	import { applyFaceTheme, followSystemScheme } from "../lib/appearance.svelte.ts";
 	import { appearanceOf } from "../lib/appearance.ts";
 	import AppearancePicker from "../lib/eyes/AppearancePicker.svelte";
-	import LookPicker from "../lib/eyes/LookPicker.svelte";
 	import { defaultSettings } from "../lib/defaults.ts";
 	import type { SearchProvider, Settings } from "../lib/settings.ts";
 	import {
@@ -847,8 +846,7 @@
 		{ id: "memory", name: "Memory and voice", desc: "Plain markdown files you can edit in any editor.", alert: false },
 		{ id: "actions", name: "Actions", desc: "Select text in any app, then press the action's key.", alert: false },
 		{ id: "keys", name: "Keys", desc: "Click a key, then press the new combination. Esc cancels.", alert: keysAlert },
-		{ id: "eyes", name: "Eyes", desc: "How Winku sits on your screen.", alert: false },
-		{ id: "appearance", name: "Appearance", desc: "Hair, eyebrows, eyelashes, eye colour, mustache and beard.", alert: false },
+		{ id: "appearance", name: "Appearance", desc: "How Winku looks and sits on your screen.", alert: false },
 		{
 			id: "schedules",
 			name: "Schedules",
@@ -857,17 +855,21 @@
 		},
 		{ id: "app", name: "App", desc: "Startup and updates.", alert: false },
 	]);
-	const pageIds = ["model", "conversation", "tools", "speech", "memory", "actions", "keys", "eyes", "appearance", "schedules", "app"];
+	const pageIds = ["model", "conversation", "tools", "speech", "memory", "actions", "keys", "appearance", "schedules", "app"];
 	/** The section list, in three short groups so it reads at a glance. */
 	const NAV_GROUPS = [
 		{ label: "Assistant", ids: ["model", "conversation", "tools", "memory"] },
 		{ label: "Controls", ids: ["speech", "actions", "keys"] },
-		{ label: "Winku", ids: ["eyes", "appearance", "schedules", "app"] },
+		{ label: "Winku", ids: ["appearance", "schedules", "app"] },
 	];
+	/** A section id as shown; the old Eyes section is now part of Appearance. */
+	const pageOf = (id: string) => {
+		const known = id === "eyes" ? "appearance" : id;
+		return pageIds.includes(known) ? known : "model";
+	};
 	const fromHash = () => {
 		// open_window with a section opens settings.html?section=… (window.rs); the hash wins after that.
-		const id = location.hash.slice(1) || (new URLSearchParams(location.search).get("section") ?? "");
-		return pageIds.includes(id) ? id : "model";
+		return pageOf(location.hash.slice(1) || (new URLSearchParams(location.search).get("section") ?? ""));
 	};
 	let page = $state(fromHash());
 	let content: HTMLElement | undefined = $state();
@@ -914,12 +916,12 @@
 	}
 
 	/** Pages the shell can reset (settings::RESET_SCOPES); others show no Reset group. */
-	const RESET_PAGES = ["model", "conversation", "tools", "speech", "memory", "actions", "keys", "eyes", "appearance", "app"];
+	const RESET_PAGES = ["model", "conversation", "tools", "speech", "memory", "actions", "keys", "appearance", "app"];
 
 	function go(id: string) {
 		confirmReset = null;
-		page = id;
-		history.replaceState(null, "", `#${id}`);
+		page = pageOf(id);
+		history.replaceState(null, "", `#${page}`);
 		content?.scrollTo(0, 0);
 	}
 
@@ -1703,7 +1705,7 @@
 						</div>
 					</div>
 				</div>
-			{:else if page === "eyes"}
+			{:else if page === "appearance"}
 				<div class="group">
 					<div class="row">
 						<div class="label"><span class="title">Size</span></div>
@@ -1746,10 +1748,6 @@
 					{/if}
 				</div>
 				<h3>Look</h3>
-				<div class="group">
-					<LookPicker eyes={settings.eyes} onchange={(patch) => save({ eyes: { ...settings!.eyes, ...patch } }, 120)} />
-				</div>
-			{:else if page === "appearance"}
 				<div class="group">
 					<AppearancePicker
 						eyes={settings.eyes}

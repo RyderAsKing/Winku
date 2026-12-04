@@ -45,7 +45,7 @@ interface EyeHandle {
 	perk?(strength: number, calm?: boolean): void;
 }
 
-/** What the controller is told: hidden from Settings > Eyes; effects and motion are fixed by the app (SPEC §4). */
+/** What the controller is told: hidden from Settings > Appearance; effects and motion are fixed by the app (SPEC §4). */
 export interface EffectSettings {
 	effects: "lively" | "saver";
 	motion: Motion;
@@ -293,7 +293,7 @@ export class EyeController {
 		return this.#motion;
 	}
 
-	/** Applies Settings > Eyes and the motion tuning. */
+	/** Applies Settings > Appearance and the motion tuning. */
 	configure(fx: EffectSettings) {
 		// A command, not a reading: callers may run it inside effects, and it reads and writes the
 		// eyes' own state, so none of that may subscribe the caller.

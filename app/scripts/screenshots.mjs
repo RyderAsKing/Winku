@@ -541,6 +541,19 @@ const cases = [
 			});
 		},
 	},
+	{ name: "settings-appearance", path: "/settings.html#appearance", size: SETTINGS, ready: "role=heading[name='Appearance']" },
+	{
+		name: "settings-appearance-look",
+		path: "/settings.html?hair=swept&brows=natural#appearance",
+		size: SETTINGS,
+		ready: "role=heading[name='Appearance']",
+		prepare: async (page) => {
+			// The Look heading at the top, with the preview under it.
+			await page.getByRole("img", { name: /^Preview of/ }).first().waitFor();
+			await page.evaluate(() => [...document.querySelectorAll("h3")].find((h) => h.textContent === "Look")?.scrollIntoView({ block: "start" }));
+		},
+	},
+	{ name: "settings-appearance-narrow", path: "/settings.html#appearance", size: { width: 520, height: 600 }, ready: "role=heading[name='Appearance']" },
 	{ name: "settings-memory-empty", path: "/settings.html?nomemory&nomodel#memory", size: SETTINGS, ready: "text=No notes yet" },
 	{
 		name: "settings-actions",
@@ -595,7 +608,7 @@ for (const [id, heading] of Object.entries({
 	memory: "Memory and voice",
 	actions: "Actions",
 	keys: "Keys",
-	eyes: "Eyes",
+	appearance: "Appearance",
 	app: "App",
 })) {
 	cases.push({

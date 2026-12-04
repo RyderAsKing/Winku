@@ -112,8 +112,12 @@
 		});
 	});
 	// The shine drifts against the gaze (pointer and caret): about a third of its travel, in the
-	// eye's 68-unit body.
-	const shine = $derived(`translate(${(-(shown[0] + aim[0]) * 68 * 0.35 * highlightK).toFixed(2)}px, ${(-(shown[1] + aim[1]) * 68 * 0.35 * highlightK).toFixed(2)}px)`);
+	// eye's 68-unit body. It is its own small layer over the eye (in px of the 108-unit box), so
+	// the drift moves a layer instead of repainting the glow on every frame.
+	const shine = $derived.by(() => {
+		const k = 68 * 0.35 * highlightK * (box / 108);
+		return `translate(${(-(shown[0] + aim[0]) * k).toFixed(2)}px, ${(-(shown[1] + aim[1]) * k).toFixed(2)}px)`;
+	});
 	// A micro-emotion face scales its tilt and gaze; moods and states keep theirs.
 	const faceK = $derived((expression === "curious" || expression === "squint") && microScale !== 1 ? microScale : 1);
 	// Shaken (Confusion), both eyes always the same size and moving as one, like a jostled head:
@@ -566,10 +570,6 @@
 										<rect x="20" y={bodyY} width="68" height={bodyH} rx="21" style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity={look.glow} />
 										<rect x="20" y={bodyY} width="68" height={bodyH} rx="21" fill="url(#{uid}-fill-{side})" />
 										<rect x="26" y={bodyY + 5} width="56" height={bodyH * 0.46} rx="14" fill="url(#{uid}-sheen-{side})" opacity="0.65" />
-										<g class="shine" style:transform={shine}>
-											<ellipse cx={C - 12} cy={bodyY + 18} rx="14" ry="10" fill="#fff" opacity="0.82" />
-											<circle cx={C + 12} cy={bodyY + 24} r="3.2" fill="#fff" opacity="0.95" />
-										</g>
 										{#if look.sweat && side === 0}
 											<path bind:this={drop} d="M 16 22 Q 22 34 14 40 Q 10 30 16 22 Z" fill="#7FD4FF" opacity="0.9" />
 										{/if}
@@ -587,10 +587,6 @@
 									<g class="shape" in:morph out:morph={{ out: true }}>
 										<path d={heartPath(C, 56, 62)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.9" />
 										<path d={heartPath(C, 56, 62)} fill="url(#{uid}-fill-{side})" />
-										<g class="shine" style:transform={shine}>
-											<ellipse cx={C - 13} cy="44" rx="9" ry="6.5" fill="#fff" opacity="0.88" />
-											<circle cx={C + 12} cy="49" r="2.8" fill="#fff" opacity="0.95" />
-										</g>
 									</g>
 								{:else if shapeOf(side) === "spiral"}
 									<g class="shape" in:morph out:morph={{ out: true, ms: 320 }}>
@@ -607,6 +603,21 @@
 									</g>
 								{/if}
 							</svg>
+							<div class="shine-layer" style:mask-image={lidMask} style:-webkit-mask-image={lidMask} aria-hidden="true">
+								<svg class="shine" viewBox="0 0 108 108" width={box} height={box} style:transform={shine}>
+									{#if shapeOf(side) === "rect"}
+										<g class="shape" in:morph out:morph={{ out: true }}>
+											<ellipse cx={C - 12} cy={bodyY + 18} rx="14" ry="10" fill="#fff" opacity="0.82" />
+											<circle cx={C + 12} cy={bodyY + 24} r="3.2" fill="#fff" opacity="0.95" />
+										</g>
+									{:else if shapeOf(side) === "heart"}
+										<g class="shape" in:morph out:morph={{ out: true }}>
+											<ellipse cx={C - 13} cy="44" rx="9" ry="6.5" fill="#fff" opacity="0.88" />
+											<circle cx={C + 12} cy="49" r="2.8" fill="#fff" opacity="0.95" />
+										</g>
+									{/if}
+								</svg>
+							</div>
 							{#if lashKind !== "none"}
 								{@const parts = lashParts(lashKind, lashShape, bodyY)}
 								<svg class="lashes" viewBox="0 0 108 108" width={box} height={box} aria-hidden="true">
@@ -671,6 +682,10 @@
 		inset: 0;
 		transform-origin: 50% 55%;
 	}
+	.follow,
+	.glancer {
+		will-change: transform;
+	}
 	.pair {
 		transition: transform 260ms ease;
 	}
@@ -679,7 +694,13 @@
 	.follow.ease {
 		transition: transform var(--ease, 240ms) cubic-bezier(0.2, 0.8, 0.2, 1);
 	}
+	.shine-layer {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+	}
 	.shine {
+		will-change: transform;
 		transition: transform var(--hl, 260ms) cubic-bezier(0.1, 0.7, 0.3, 1);
 	}
 	.still .shine {
@@ -698,11 +719,15 @@
 	.brow-pose {
 		transition: transform 260ms ease;
 	}
+	/* The blink animates this, as the glance and the gaze jump do .glancer and .follow: each has
+	   its own layer up front, so a blink, a glance or a jump neither relayouts nor repaints the
+	   glow when it starts and ends. It only moves a layer. */
 	.blinker {
 		position: relative;
 		width: 100%;
 		height: 100%;
 		transform-origin: 50% 50%;
+		will-change: transform;
 	}
 	svg {
 		display: block;

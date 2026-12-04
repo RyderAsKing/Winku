@@ -6,7 +6,9 @@
 //   - with "reduce motion" nothing loops, even while speaking;
 //   - resting the pointer on the pill shows the hover look, and leaving it leaves nothing running;
 //   - shaking the pointer rattles the eyes in Lively and leaves nothing running once it is over (nothing at all with reduced motion);
-//   - no script draws frames at rest (the dot field behind the face stops when nothing plays).
+//   - no script draws frames at rest (the dot field behind the face stops when nothing plays);
+//   - resting blinks and glances, and the eyes following a moving pointer, cause no layout: each
+//     moves its own layer, so the glow is never laid out or repainted for it.
 // Starts its own Vite server unless BASE_URL is set.
 //
 //   bun run motion-check
@@ -96,6 +98,10 @@ try {
 		await pill.waitFor({ timeout: 60000 }); // the first load compiles the UI
 		const tag = `${reducedMotion === "reduce" ? " (reduce motion)" : ""} [${effects}]`;
 
+		const cdp = await context.newCDPSession(page);
+		await cdp.send("Performance.enable");
+		const layouts = async () => (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount")?.value ?? 0;
+
 		await page.waitForTimeout(1200); // let mount transitions finish
 		let anims = await running(page);
 		if (lively) expect(`resting pill runs no endless loop${tag}`, !anims.some((a) => a.endless), anims);
@@ -103,6 +109,7 @@ try {
 		let drawn = await frames(page);
 		expect(`resting pill draws no frames${tag}`, drawn === 0, drawn);
 
+		const laidOut = await layouts();
 		if (lively) {
 			// Lively blinks or glances on the resting pill every 5-12 s: one-off animations.
 			let seen = false;
@@ -113,7 +120,20 @@ try {
 			}
 			expect(`resting pill blinks or glances on its own${tag}`, seen, null);
 			expect(`resting pill blink is not endless${tag}`, !(await running(page)).some((a) => a.endless), null);
+			await page.waitForTimeout(800); // let it finish
+			expect(`resting blinks and glances cause no layout${tag}`, (await layouts()) === laidOut, (await layouts()) - laidOut);
 		}
+
+		// Following the pointer: the shell's gaze reports, 20 a second, the pointer circling slowly
+		// far from the pill (no shake). The jump, the shine's drift and the gaze ease lay out nothing.
+		const sweepFrom = await layouts();
+		for (let i = 0; i < 40; i++) {
+			await page.evaluate((a) => window.__mockEmit?.("ui", { kind: "gaze", x: Math.round(250 + 300 * Math.cos(a)), y: Math.round(200 + 200 * Math.sin(a)) }), i / 10);
+			await page.waitForTimeout(50);
+		}
+		await page.waitForTimeout(400);
+		expect(`following the pointer causes no layout${tag}`, (await layouts()) === sweepFrom, (await layouts()) - sweepFrom);
+		await page.waitForTimeout(4500); // the eyes drift back to the middle
 
 		// Hover: the pointer resting on the pill shows the hover look (a still pose
 		// and with reduced motion), and once it leaves nothing keeps running.

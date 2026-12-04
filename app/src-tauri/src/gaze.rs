@@ -4,6 +4,12 @@
 //! `MIN_MOVE` or more. It reads 20 times a second while the pointer moves and slows to about 7
 //! once it has been still for `SETTLE`. It stops reading under a fullscreen app or while the
 //! window is hidden. Otherwise the thread is parked, so asleep or busy eyes cost nothing.
+//!
+//! Reading the cursor is one cheap OS call. The window's place, scale and visibility are not:
+//! each is a round trip to the main thread. So they are read again only when the cursor has
+//! moved and the copy is older than `WINDOW_FRESH`, or when it is older than `WINDOW_STALE`
+//! (the window can move or hide on its own: a bring, a snap, the hide hotkey). A still pointer
+//! costs one cursor read per tick and no main-thread work.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
@@ -19,6 +25,9 @@ const SLOW: Duration = Duration::from_millis(150);
 const SETTLE: Duration = Duration::from_secs(2);
 /// Smallest move, in logical px, that is worth an event: the eyes' easing covers the rest.
 const MIN_MOVE: f64 = 4.0;
+/// How old the window's place may be while the pointer moves, and while it is still.
+const WINDOW_FRESH: Duration = Duration::from_millis(250);
+const WINDOW_STALE: Duration = Duration::from_secs(2);
 
 static ON: AtomicBool = AtomicBool::new(false);
 static POLLER: OnceLock<Thread> = OnceLock::new();
@@ -65,6 +74,30 @@ fn moved_enough(last: Option<(f64, f64)>, now: (f64, f64)) -> bool {
     }
 }
 
+/// Whether to read the window's place again: the cursor moved and the copy is a little old, or
+/// the copy is old whatever the cursor did. Never read yet means read now.
+fn window_due(cursor_moved: bool, age: Option<Duration>) -> bool {
+    match age {
+        None => true,
+        Some(age) => age >= WINDOW_STALE || (cursor_moved && age >= WINDOW_FRESH),
+    }
+}
+
+/// The main window's top-left (physical px) and scale, or `None` while it is hidden.
+type Placement = Option<((i32, i32), f64)>;
+
+fn placement(app: &AppHandle) -> Placement {
+    let window = app.get_webview_window(crate::window::MAIN)?;
+    match (
+        window.is_visible(),
+        window.inner_position(),
+        window.scale_factor(),
+    ) {
+        (Ok(true), Ok(pos), Ok(scale)) => Some(((pos.x, pos.y), scale)),
+        _ => None,
+    }
+}
+
 /// How long to wait before the next read, given how long the pointer has been still.
 fn next_read(still_for: Duration) -> Duration {
     if still_for < SETTLE {
@@ -77,27 +110,30 @@ fn next_read(still_for: Duration) -> Duration {
 fn run(app: &AppHandle) {
     let mut last: Option<(f64, f64)> = None;
     let mut last_move = Instant::now();
+    let mut last_cursor: Option<(i32, i32)> = None;
+    let mut window: Option<(Instant, Placement)> = None;
     loop {
         if !ON.load(Ordering::SeqCst) {
             last = None;
+            last_cursor = None;
+            window = None;
             std::thread::park();
             continue;
         }
         if crate::fullscreen::active() {
             last = None;
+            last_cursor = None;
             std::thread::sleep(SLOW);
             continue;
         }
-        if let (Some(cursor), Some(window)) = (
-            crate::platform::cursor_position(),
-            app.get_webview_window(crate::window::MAIN),
-        ) {
-            if let (Ok(true), Ok(pos), Ok(scale)) = (
-                window.is_visible(),
-                window.inner_position(),
-                window.scale_factor(),
-            ) {
-                let at = relative(cursor, (pos.x, pos.y), scale);
+        if let Some(cursor) = crate::platform::cursor_position() {
+            let cursor_moved = last_cursor != Some(cursor);
+            last_cursor = Some(cursor);
+            if window_due(cursor_moved, window.map(|(at, _)| at.elapsed())) {
+                window = Some((Instant::now(), placement(app)));
+            }
+            if let Some((_, Some((pos, scale)))) = window {
+                let at = relative(cursor, pos, scale);
                 if moved_enough(last, at) {
                     last = Some(at);
                     last_move = Instant::now();
@@ -141,5 +177,23 @@ mod tests {
         assert_eq!(next_read(SETTLE - Duration::from_millis(1)), FAST);
         assert_eq!(next_read(SETTLE), SLOW);
         assert!(SLOW > FAST);
+    }
+
+    #[test]
+    fn the_window_is_read_rarely() {
+        assert!(window_due(false, None), "first read");
+        assert!(
+            !window_due(false, Some(Duration::from_millis(1500))),
+            "still pointer, fresh copy"
+        );
+        assert!(
+            window_due(false, Some(WINDOW_STALE)),
+            "still pointer, stale copy"
+        );
+        assert!(
+            !window_due(true, Some(Duration::from_millis(100))),
+            "moving, just read"
+        );
+        assert!(window_due(true, Some(WINDOW_FRESH)), "moving, a little old");
     }
 }

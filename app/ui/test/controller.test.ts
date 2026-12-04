@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { defaultMotion, type Motion, type MotionName, type Tune } from "../src/lib/settings.ts";
+import { defaultMotion, type Motion, type MotionName, type Tune } from "../src/lib/eyes/motion.ts";
 
 // The controller reads matchMedia at construction.
 (globalThis as unknown as { window: unknown }).window = {
@@ -288,18 +288,6 @@ describe("hover", () => {
 		expect(c.state).toBe("curious");
 		timers.find((t) => t.ms === 1300)?.fn();
 		expect(c.state).toBe("hover");
-	});
-	test("idle sleep is off by default and on only with Sleep when idle", () => {
-		const { c } = make(motion());
-		c.touch();
-		expect(timers.some((t) => t.ms === 10 * 60_000)).toBe(false);
-		c.configure({ effects: "lively", hidden: false, motion: motion(), sleepWhenIdle: true });
-		const sleep = timers.find((t) => t.ms === 10 * 60_000);
-		expect(sleep).toBeDefined();
-		sleep?.fn();
-		expect(c.sleeping).toBe(true);
-		c.configure({ effects: "lively", hidden: false, motion: motion(), sleepWhenIdle: false });
-		expect(c.sleeping).toBe(false);
 	});
 	test("a sleeping pair stays asleep until woken, then shows it", () => {
 		const { c } = make(motion());

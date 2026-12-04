@@ -86,9 +86,9 @@ test.skipIf(process.platform === "win32")("bash runs in the home folder", async 
 	await engine.shutdown();
 }, T);
 
-test("web_search is offered only with a search key; changing it keeps the thread", async () => {
+test("web_search follows the search provider; changing it keeps the thread", async () => {
 	const engine = start();
-	await engine.configure({ faux: { replies: [{ echoTools: true }, { echoTools: true }, { echoTools: true }] } });
+	await engine.configure({ faux: { replies: [{ echoTools: true }, { echoTools: true }, { echoTools: true }] }, search: { provider: "brave" } });
 	const first = (await engine.prompt("tools?")).end.text;
 	const names = first.replace("tools: ", "").split(",");
 	for (const name of ["read", "ls", "find", "write", "edit", "open", "web_fetch", "look_at_screen", "clipboard_read", "clipboard_write", "clipboard_edit", "memory_save", "memory_read", "voice_propose"])
@@ -97,10 +97,10 @@ test("web_search is offered only with a search key; changing it keeps the thread
 	else expect(names).toContain("bash");
 	expect(names).not.toContain("web_search");
 
-	await engine.configure({ faux: { replies: [{ echoTools: true }, { echoTools: true }, { echoTools: true }] }, searchApiKey: "sk-test" });
+	await engine.configure({ faux: { replies: [{ echoTools: true }, { echoTools: true }, { echoTools: true }] }, search: { provider: "brave" }, searchApiKey: "sk-test" });
 	expect((await engine.prompt("tools now?")).end.text).toContain("web_search");
-	await engine.configure({ faux: { replies: [{ echoTools: true }, { echoTools: true }, { echoTools: true }] } });
-	expect((await engine.prompt("and now?")).end.text).not.toContain("web_search");
+	await engine.configure({ faux: { replies: [{ echoTools: true }, { echoTools: true }, { echoTools: true }] }, search: { provider: "searxng", searxngUrl: "http://localhost:8080" } });
+	expect((await engine.prompt("and now?")).end.text).toContain("web_search");
 
 	// Same thread throughout: the faux script carried on and no thread change was announced.
 	expect(engine.records.some((r) => r.type === "thread_changed")).toBe(false);

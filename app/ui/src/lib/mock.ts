@@ -3,6 +3,7 @@
 //   ?connect=1     no provider yet (Connect form)
 //   ?ctx=0.62      context fullness
 //   ?thinking=high Main thinking level
+//   ?theme=snow    a face theme; ?eye=pink or ?eye=custom&hex=ff8800 an eye colour
 //   ?noroom=1      the pill is against the screen edge: no strip for the meter while typing
 //   ?altgr=1       the keyboard layout has AltGr (Settings offers Ctrl+Shift)
 //   ?taken=action2 a hotkey another app already registered
@@ -10,12 +11,11 @@
 //   ?many=1        forty extra archived conversations
 //   ?empty=1       no History entries
 //   ?tasks=1       three scheduled tasks, and a scheduled run and a notice in the transcript
-//   ?slow=1        a reply that streams for ~15 s (the CPU measurement, `bun run fps-cpu`)
-//   ?fps=15        the dot field's frame-rate cap (15, 24 or 30)
 import type { Command, ExtensionInfo, HistoryEntry, MemoryOverview, MemoryPreview, ModelInfo, ProviderInfo, TaskInfo, ThinkingLevel, TranscriptItem } from "../../../../engine/src/protocol.ts";
+import { appearanceOf, customColourOf, eyeColourOf, themeOf } from "./appearance.ts";
 import { defaultSettings } from "./defaults.ts";
 import type { Settings } from "./settings.ts";
-import type { ShellImpl } from "./shell.ts";
+import type { Shape, ShellImpl } from "./shell.ts";
 
 type Handler = (payload: unknown) => void;
 
@@ -116,6 +116,20 @@ const SAID = "Press Windows, Shift and S, then drag over the part you want. It l
 const REPLY =
 	"Sure. Press **Win+Shift+S**, drag over the area, and the capture lands on your clipboard. Paste it into Paint or any chat window to save or share it.";
 
+/** The window region as a CSS clip on the stage (shapes are in window px; the stage sits `side`
+ * px in from the window's left edge when the pill is on the left). */
+function clipToShapes({ side = 0, shapes }: { side?: number; shapes: Shape[] }, alignRight: boolean) {
+	const stage = document.querySelector<HTMLElement>(".stage");
+	if (!stage) return;
+	const dx = alignRight ? 0 : side;
+	const rect = ({ x, y, w, h, r = 0 }: Shape) => {
+		const q = Math.min(r, w / 2, h / 2);
+		const [l, t] = [x - dx, y];
+		return `M ${l + q} ${t} H ${l + w - q} A ${q} ${q} 0 0 1 ${l + w} ${t + q} V ${t + h - q} A ${q} ${q} 0 0 1 ${l + w - q} ${t + h} H ${l + q} A ${q} ${q} 0 0 1 ${l} ${t + h - q} V ${t + q} A ${q} ${q} 0 0 1 ${l + q} ${t} Z`;
+	};
+	stage.style.clipPath = `path(nonzero, "${shapes.map(rect).join(" ")}")`;
+}
+
 export function createMockShell(): ShellImpl {
 	const handlers = new Map<string, Set<Handler>>();
 	const emit = (event: string, payload: unknown) => {
@@ -125,14 +139,20 @@ export function createMockShell(): ShellImpl {
 	let settings: Settings = defaultSettings();
 	const size = params.get("size");
 	if (size === "medium" || size === "large") settings = { ...settings, eyes: { ...settings.eyes, size } };
-	// ?effects=saver shows Battery saver (the motion check uses it).
-	if (params.get("effects") === "saver") settings = { ...settings, eyes: { ...settings.eyes, effects: "saver" } };
-	const fps = Number(params.get("fps"));
-	if (fps === 15 || fps === 24 || fps === 30) settings = { ...settings, eyes: { ...settings.eyes, fps } };
+	// ?theme=snow and ?eye=pink (or ?eye=custom&hex=ff8800) preview a theme and an eye colour.
+	const theme = themeOf(params.get("theme"));
+	const eye = eyeColourOf(params.get("eye"));
+	settings = { ...settings, eyes: { ...settings.eyes, theme, eyeColour: eye, customColour: customColourOf(`#${params.get("hex") ?? ""}`) } };
+	// ?hair=bun&hairhex=d8b46a&mustache=handlebar&beard=full&lashes=feminine&brows=arched previews Appearance.
+	const hex = (k: string) => (params.has(k) ? `#${params.get(k)}` : null);
+	settings = {
+		...settings,
+		appearance: appearanceOf({ hair: params.get("hair"), hairColour: hex("hairhex"), mustache: params.get("mustache"), mustacheColour: hex("mustachehex"), beard: params.get("beard"), beardColour: hex("beardhex"), lashes: params.get("lashes"), lashColour: hex("lashhex"), brows: params.get("brows"), browColour: hex("browhex") }),
+	};
 	// ?left puts the pill on the left half of the screen, ?low in the lower part.
 	const layout = { alignRight: !params.has("left"), above: params.has("low"), room: !params.has("noroom") };
 	let hasKey = !params.has("connect");
-	let hasSearchKey = false;
+	const searchKeys = new Set<string>();
 	let extensions: ExtensionInfo[] = params.has("extension") ? [CLAUDE_CODE] : [];
 	let micTest: ReturnType<typeof setInterval> | null = null;
 	let micTestStop: ReturnType<typeof setTimeout> | null = null;
@@ -187,7 +207,7 @@ export function createMockShell(): ShellImpl {
 		}
 		for (const word of words) {
 			timers.push(setTimeout(() => emit("engine", { type: "text_delta", id, delta: word }), t));
-			t += params.has("slow") ? 450 : 45;
+			t += 45;
 		}
 		timers.push(
 			setTimeout(() => {
@@ -505,16 +525,56 @@ export function createMockShell(): ShellImpl {
 					emit("settings_changed", settings);
 					setTimeout(ready, 50);
 					return structuredClone(settings) as T;
+				case "settings_reset": {
+					const d = defaultSettings();
+					const s = settings;
+					const scope = String(args?.scope);
+					const fields: Record<string, (keyof Settings)[]> = {
+						conversation: ["contextLimit", "compactionReserveTokens", "assistantStyle"],
+						tools: ["askBeforeRunning", "alwaysAllow", "search"],
+						speech: ["voice"],
+						memory: ["memory"],
+						actions: ["actions"],
+						keys: ["hotkeys", "leaderKey"],
+						app: ["launchAtLogin", "updates"],
+					};
+					const thinking = <T extends { thinking: ThinkingLevel } | null | undefined>(m: T) => (m ? { ...m, thinking: "medium" as ThinkingLevel } : m);
+					if (scope === "all") settings = { ...d, provider: s.provider, main: thinking(s.main), quick: thinking(s.quick) };
+					else if (scope === "model") settings = { ...s, main: thinking(s.main), quick: thinking(s.quick) };
+					else if (scope === "eyes") settings = { ...s, eyes: { ...d.eyes, positions: s.eyes.positions, eyeColour: s.eyes.eyeColour, customColour: s.eyes.customColour } };
+					else if (scope === "appearance") settings = { ...s, appearance: d.appearance, eyes: { ...s.eyes, eyeColour: d.eyes.eyeColour, customColour: d.eyes.customColour } };
+					else if (fields[scope]) settings = { ...s, ...Object.fromEntries(fields[scope].map((k) => [k, d[k]])) };
+					else throw `unknown settings scope: ${scope}`;
+					emit("settings_changed", settings);
+					return structuredClone(settings) as T;
+				}
+				case "pill_reset_position":
+					settings = { ...settings, eyes: { ...settings.eyes, positions: {} } };
+					emit("settings_changed", settings);
+					return structuredClone(settings) as T;
 				case "secret_present":
-					return (args?.account === "search-api-key" ? hasSearchKey : hasKey) as T;
+					return (typeof args?.account === "string" && args.account !== "api-key" ? searchKeys.has(args.account) : hasKey) as T;
 				case "secret_set":
-					if (args?.account === "search-api-key") hasSearchKey = true;
+					if (typeof args?.account === "string" && args.account !== "api-key") searchKeys.add(args.account);
 					else hasKey = true;
 					return undefined as T;
 				case "secret_clear":
-					if (args?.account === "search-api-key") hasSearchKey = false;
+					if (typeof args?.account === "string" && args.account !== "api-key") searchKeys.delete(args.account);
 					else hasKey = false;
 					return undefined as T;
+				case "search_test": {
+					await new Promise((r) => setTimeout(r, 400));
+					const { provider, searxngUrl } = settings.search;
+					if (provider === "off") throw new Error("Web search is turned off (Settings > Tools > Web search)");
+					if (provider !== "searxng" && !searchKeys.has(provider === "brave" ? "search-api-key" : `search-key-${provider}`)) throw new Error("Web search is not set up (no search key)");
+					if (provider === "searxng" && searxngUrl.includes("9999")) throw new Error(`SearXNG at ${searxngUrl} could not be reached. Is it running?`);
+					const hits = [
+						{ title: "Winku, a desktop assistant", url: "https://example.com/winku", snippet: "An open source desktop assistant." },
+						{ title: "Open source assistants compared", url: "https://example.org/assistants", snippet: "A look at the field." },
+						{ title: "Getting started with SearXNG", url: "https://docs.searxng.org/", snippet: "Install guide." },
+					];
+					return { results: hits } as T;
+				}
 				case "engine_respond": {
 					const response = args?.response as { id: string; data?: { decision?: string } } | undefined;
 					if (response) pendingAsk?.(response.data?.decision ?? "deny");
@@ -621,8 +681,12 @@ export function createMockShell(): ShellImpl {
 					return undefined as T;
 				case "now_line":
 					return { app: "Code.exe", windowTitle: "main.rs - winku" } as T;
-				case "window_layout":
 				case "window_shape":
+					// ?clip cuts the page to the shapes, as Windows' window region does (window.rs
+					// `set_shape`), so anything the real window would cut off is cut off here too.
+					if (params.has("clip")) clipToShapes(args as { side?: number; shapes: Shape[] }, layout.alignRight);
+					return layout as T;
+				case "window_layout":
 					return layout as T;
 				default:
 					return undefined as T;

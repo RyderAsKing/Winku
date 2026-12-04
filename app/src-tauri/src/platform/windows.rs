@@ -1484,6 +1484,15 @@ pub fn move_window(window: WindowHandle, x: i32, y: i32) -> bool {
     }
 }
 
+/// The scale Windows uses for `window` (its DPI / 96), which follows the monitor holding most
+/// of the window. None for a stale handle.
+pub fn window_scale(window: WindowHandle) -> Option<f64> {
+    use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+    // SAFETY: plain Win32 call; a stale HWND returns 0.
+    let dpi = unsafe { GetDpiForWindow(window.0 as HWND) };
+    (dpi > 0).then(|| dpi as f64 / 96.0)
+}
+
 /// `window`'s rectangle on screen (x, y, width, height), physical px.
 pub fn window_rect(window: WindowHandle) -> Option<(i32, i32, i32, i32)> {
     // SAFETY: the out-pointer is a live RECT; a stale HWND makes the call fail.

@@ -88,7 +88,7 @@ function rig(): Rig {
 		scheduledRun: () => undefined,
 		spoken: () => false,
 		supportsImages: () => false,
-		searchKey: () => undefined,
+		search: () => undefined,
 		desktop: { run: (a, o) => r.run(a, o), ownPids: [WINKU_PID] },
 	});
 	r.tools = new Map(list.map((t) => [t.name, t]));
@@ -148,7 +148,7 @@ test("desktop tools are offered only with agent-desktop, and the acting ones are
 		scheduledRun: () => undefined,
 		spoken: () => false,
 		supportsImages: () => false,
-		searchKey: () => undefined,
+		search: () => undefined,
 	});
 	expect(without.some((t) => t.name.startsWith("desktop_"))).toBe(false);
 });

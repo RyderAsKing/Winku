@@ -1,8 +1,6 @@
 // Checks the eyes' motion budget (SPEC §4) in a real browser against the mock shell:
-//   - Battery saver (`?effects=saver`): the resting pill runs no animations at all, so it costs
-//     nothing at idle;
-//   - Lively (the default): the resting pill may play one-off blinks and glances (and does, within
-//     about 15 s), but never an endless loop and never draws frames from script;
+//   - the resting pill may play one-off blinks and glances (and does, within about 15 s), but never
+//     an endless loop and never draws frames from script; with "reduce motion" it keeps still;
 //   - the open bar runs no endless loop while idle (blinks are one-off timers);
 //   - while a reply streams the speaking bounce runs, and it stops once the bar is hidden;
 //   - with "reduce motion" nothing loops, even while speaking;
@@ -77,8 +75,6 @@ async function streamReply(page) {
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}) });
 try {
 	for (const [reducedMotion, effects] of [
-		["no-preference", "saver"],
-		["reduce", "saver"],
 		["no-preference", "lively"],
 		["reduce", "lively"],
 	]) {
@@ -94,7 +90,7 @@ try {
 		});
 		const page = await context.newPage();
 		page.on("pageerror", (e) => console.error("page error:", e.message));
-		await page.goto(`${baseURL}?effects=${effects}`);
+		await page.goto(baseURL);
 		const pill = page.getByRole("button", { name: "Open Winku" });
 		await pill.waitFor({ timeout: 60000 }); // the first load compiles the UI
 		const tag = `${reducedMotion === "reduce" ? " (reduce motion)" : ""} [${effects}]`;
@@ -118,7 +114,7 @@ try {
 			expect(`resting pill blink is not endless${tag}`, !(await running(page)).some((a) => a.endless), null);
 		}
 
-		// Hover: the pointer resting on the pill shows the hover look (a still pose in Battery saver
+		// Hover: the pointer resting on the pill shows the hover look (a still pose
 		// and with reduced motion), and once it leaves nothing keeps running.
 		const label = () => page.evaluate(() => document.querySelector(".eyes[role=img]")?.getAttribute("aria-label") ?? "");
 		await pill.hover();

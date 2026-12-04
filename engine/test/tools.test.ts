@@ -14,11 +14,21 @@ import {
 	isCompoundCommand,
 	policyFrom,
 } from "../src/tools/permission.ts";
+import { activeToolNames } from "../src/tools/index.ts";
 import { chooseShells } from "../src/tools/shell.ts";
 import {
 	BRAVE_SEARCH_URL,
 	braveSearch,
 	checkPublicUrl,
+	EXA_SEARCH_URL,
+	exaSearch,
+	isSearxngOrigin,
+	runSearch,
+	SERPER_SEARCH_URL,
+	searxngSearch,
+	serperSearch,
+	TAVILY_SEARCH_URL,
+	tavilySearch,
 	FETCH_MAX_BYTES,
 	FETCH_MAX_CHARS,
 	type FetchLike,
@@ -261,8 +271,140 @@ test("web_search calls Brave with the key and formats the top results", async ()
 
 	const rejected: FetchLike = async () => new Response("", { status: 401 });
 	await expect(braveSearch("x", "bad", { fetch: rejected })).rejects.toThrow("search key was rejected");
-	const tool = webSearchTool(() => undefined, { fetch: noFetch });
+});
+
+test("web_search with a keyed provider and no key is not set up; with provider off it is off", async () => {
+	const tool = webSearchTool(() => ({ provider: "brave" }), { fetch: noFetch });
 	await expect(tool.execute("t", { query: "x" }, undefined, undefined, undefined as never)).rejects.toThrow("not set up");
+	const off = webSearchTool(() => ({ provider: "off" }), { fetch: noFetch });
+	await expect(off.execute("t", { query: "x" }, undefined, undefined, undefined as never)).rejects.toThrow("turned off");
+});
+
+interface Seen {
+	url: string;
+	init: RequestInit | undefined;
+}
+function capture(body: unknown, status = 200): { calls: Seen[]; fetch: FetchLike } {
+	const calls: Seen[] = [];
+	return {
+		calls,
+		fetch: async (url, init) => {
+			calls.push({ url, init });
+			return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+		},
+	};
+}
+const headersOf = (s?: Seen) => (s?.init?.headers ?? {}) as Record<string, string>;
+const many = (n: number, make: (i: number) => Record<string, unknown>) => Array.from({ length: n }, (_, i) => make(i + 1));
+
+test("searxngSearch: GET /search with format=json, parses title/url/content, top 8", async () => {
+	const c = capture({ results: many(10, (i) => ({ title: `T${i}`, url: `https://r${i}.example/`, content: `C <b>${i}</b>` })) });
+	const results = await searxngSearch("green tea", "http://localhost:8080/", { fetch: c.fetch });
+	const u = new URL(c.calls[0]?.url ?? "");
+	expect(u.origin + u.pathname).toBe("http://localhost:8080/search");
+	expect(u.searchParams.get("q")).toBe("green tea");
+	expect(u.searchParams.get("format")).toBe("json");
+	expect(c.calls[0]?.init?.redirect).toBe("manual");
+	expect(results).toHaveLength(8);
+	expect(results[0]).toEqual({ title: "T1", url: "https://r1.example/", snippet: "C 1" });
+});
+
+test("searxngSearch: 403 explains the json format, a 3xx is an error and is not followed", async () => {
+	await expect(searxngSearch("x", "http://localhost:8080", { fetch: capture({}, 403).fetch })).rejects.toThrow("search.formats");
+	const calls: string[] = [];
+	const redirecting: FetchLike = async (url) => {
+		calls.push(url);
+		return new Response("", { status: 302, headers: { location: "http://169.254.169.254/" } });
+	};
+	await expect(searxngSearch("x", "http://localhost:8080", { fetch: redirecting })).rejects.toThrow("redirect");
+	expect(calls).toHaveLength(1);
+	await expect(searxngSearch("x", "ftp://host", { fetch: noFetch })).rejects.toThrow("valid http(s)");
+	const down: FetchLike = async () => {
+		throw new TypeError("fetch failed");
+	};
+	await expect(searxngSearch("x", "http://localhost:8080", { fetch: down })).rejects.toThrow("Is it running");
+});
+
+test("SearXNG origin exception: exact origin only", () => {
+	const ok = (url: string, configured: string | undefined) => isSearxngOrigin(url, configured);
+	expect(ok("http://localhost:8080/search?q=x", "http://localhost:8080")).toBe(true);
+	expect(ok("http://localhost:8080/other", "http://localhost:8080/searx")).toBe(true);
+	expect(ok("http://192.168.1.5:8888/search", "http://192.168.1.5:8888")).toBe(true);
+	expect(ok("https://searx.example/search", "https://searx.example")).toBe(true);
+	expect(ok("http://localhost:8081/search", "http://localhost:8080")).toBe(false);
+	expect(ok("http://127.0.0.1:8080/search", "http://localhost:8080")).toBe(false);
+	expect(ok("http://192.168.1.6:8888/search", "http://192.168.1.5:8888")).toBe(false);
+	expect(ok("https://localhost:8080/search", "http://localhost:8080")).toBe(false);
+	expect(ok("http://localhost:8080/search", "not a url")).toBe(false);
+	expect(ok("http://localhost:8080/search", undefined)).toBe(false);
+});
+
+test("web_fetch still refuses the SearXNG address", async () => {
+	await expect(fetchReadable("http://localhost:8080/search?q=x", { fetch: noFetch, lookup: publicDns })).rejects.toThrow("local network");
+	await expect(fetchReadable("http://192.168.1.5:8888/", { fetch: noFetch, lookup: publicDns })).rejects.toThrow("Refusing");
+});
+
+test("tavilySearch request shape and parsing", async () => {
+	const c = capture({ results: many(9, (i) => ({ title: `T${i}`, url: `https://t${i}.example/`, content: `body ${i}` })) });
+	const results = await tavilySearch("q", "tvly-key", { fetch: c.fetch });
+	expect(c.calls[0]?.url).toBe(TAVILY_SEARCH_URL);
+	expect(c.calls[0]?.init?.method).toBe("POST");
+	expect(headersOf(c.calls[0]).Authorization).toBe("Bearer tvly-key");
+	expect(JSON.parse(String(c.calls[0]?.init?.body))).toEqual({ query: "q", max_results: 8 });
+	expect(results).toHaveLength(8);
+	expect(results[1]).toEqual({ title: "T2", url: "https://t2.example/", snippet: "body 2" });
+});
+
+test("exaSearch request shape and parsing", async () => {
+	const c = capture({ results: [{ title: "E", url: "https://e.example/", text: "snippet" }, { title: "no url" }] });
+	const results = await exaSearch("q", "exa-key", { fetch: c.fetch });
+	expect(c.calls[0]?.url).toBe(EXA_SEARCH_URL);
+	expect(headersOf(c.calls[0])["x-api-key"]).toBe("exa-key");
+	expect(JSON.parse(String(c.calls[0]?.init?.body))).toEqual({ query: "q", numResults: 8, contents: { text: { maxCharacters: 300 } } });
+	expect(results).toEqual([{ title: "E", url: "https://e.example/", snippet: "snippet" }]);
+});
+
+test("serperSearch request shape and parsing", async () => {
+	const c = capture({ organic: many(3, (i) => ({ title: `S${i}`, link: `https://s${i}.example/`, snippet: `sn ${i}` })) });
+	const results = await serperSearch("q", "serper-key", { fetch: c.fetch });
+	expect(c.calls[0]?.url).toBe(SERPER_SEARCH_URL);
+	expect(headersOf(c.calls[0])["X-API-KEY"]).toBe("serper-key");
+	expect(JSON.parse(String(c.calls[0]?.init?.body))).toEqual({ q: "q", num: 8 });
+	expect(results[2]).toEqual({ title: "S3", url: "https://s3.example/", snippet: "sn 3" });
+});
+
+test("hosted providers map 401/403/429 to the same messages", async () => {
+	for (const search of [braveSearch, tavilySearch, exaSearch, serperSearch]) {
+		await expect(search("x", "k", { fetch: capture({}, 401).fetch })).rejects.toThrow("search key was rejected");
+		await expect(search("x", "k", { fetch: capture({}, 403).fetch })).rejects.toThrow("search key was rejected");
+		await expect(search("x", "k", { fetch: capture({}, 429).fetch })).rejects.toThrow("rate limit");
+	}
+});
+
+test("runSearch dispatches to the chosen provider", async () => {
+	const c = capture({ results: [{ title: "T", url: "https://t.example/", content: "c" }] });
+	const r = await runSearch("q", { provider: "searxng", searxngUrl: "http://localhost:8080" }, { fetch: c.fetch });
+	expect(r).toHaveLength(1);
+	expect(c.calls[0]?.url).toContain("localhost:8080/search");
+	const t = capture({ results: [] });
+	await runSearch("q", { provider: "tavily", key: "k" }, { fetch: t.fetch });
+	expect(t.calls[0]?.url).toBe(TAVILY_SEARCH_URL);
+});
+
+test("activeToolNames enables web_search per provider", () => {
+	const tools = [{ name: "web_fetch" }, { name: "web_search" }] as never[];
+	const names = (s: Parameters<typeof activeToolNames>[1]) => activeToolNames(tools, s);
+	expect(names({ provider: "searxng" })).toContain("web_search");
+	expect(names({ provider: "searxng", searxngUrl: "http://192.168.1.5:8888" })).toContain("web_search");
+	expect(names({ provider: "searxng", searxngUrl: "ftp://x" })).not.toContain("web_search");
+	expect(names({ provider: "searxng", searxngUrl: "not a url" })).not.toContain("web_search");
+	for (const provider of ["brave", "tavily", "exa", "serper"] as const) {
+		expect(names({ provider })).not.toContain("web_search");
+		expect(names({ provider, key: "k" })).toContain("web_search");
+	}
+	expect(names({ provider: "off", key: "k" })).not.toContain("web_search");
+	expect(names(undefined)).not.toContain("web_search");
+	expect(names({ provider: "off" })).toContain("web_fetch");
 });
 
 // ───────────────────────────── permission ─────────────────────────────

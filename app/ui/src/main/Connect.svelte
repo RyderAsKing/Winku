@@ -209,7 +209,7 @@
 		transition: border-color 120ms ease;
 	}
 	input:hover {
-		border-color: rgb(255 255 255 / 0.32);
+		border-color: rgb(var(--ink) / 0.32);
 	}
 	input:focus,
 	input:focus-visible {
@@ -258,11 +258,11 @@
 	}
 	.chip:hover {
 		color: var(--text);
-		border-color: rgb(255 255 255 / 0.32);
+		border-color: rgb(var(--ink) / 0.32);
 	}
 	.chip.on {
 		color: var(--accent);
-		border-color: rgb(94 246 240 / 0.45);
+		border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 	}
 	.with-presets input { flex: 1; width: 0; min-width: 120px; }
 	.actions {
@@ -292,7 +292,7 @@
 	.primary {
 		border: 0;
 		background: var(--accent);
-		color: #041314;
+		color: var(--on-accent);
 		font-weight: 600;
 	}
 	.secondary {

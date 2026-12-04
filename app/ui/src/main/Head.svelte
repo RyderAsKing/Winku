@@ -15,15 +15,16 @@
 	import Eyes from "../lib/eyes/Eyes.svelte";
 	import Dots from "../lib/eyes/Dots.svelte";
 	import { lookFor } from "../lib/eyes/look.ts";
-	import { gazeToward, TickleDetector } from "../lib/eyes/gaze.ts";
+	import { GAZE_REST_MS, gazeToward, TickleDetector } from "../lib/eyes/gaze.ts";
 	import Meta from "./Meta.svelte";
 	import { shell } from "../lib/shell.ts";
 	import { INPUT_LINES } from "./stage.ts";
 	import type { MainState } from "./state.svelte.ts";
 
 	/** `open`: the bar is showing. `height`: the bar's height, taller than the pill for a long message.
-	 * `width`: the open bar's width, wider while scrolled back through the conversation. */
-	let { app, open, height, width }: { app: MainState; open: boolean; height: number; width: number } = $props();
+	 * `width`: the open bar's width, wider while scrolled back through the conversation.
+	 * `regrow`: snap to `width` with no transition (the bar flipping sides, App.svelte). */
+	let { app, open, height, width, regrow = false }: { app: MainState; open: boolean; height: number; width: number; regrow?: boolean } = $props();
 
 	let eyes: Eyes | undefined = $state();
 	let dots: Dots | undefined = $state();
@@ -78,6 +79,12 @@
 		void shell.gazeFollow(on).catch(() => {});
 		if (!on) app.pointer = null;
 	});
+	// A pointer that stays still a while is let go of: the eyes drift back to the middle.
+	$effect(() => {
+		if (!app.pointer) return;
+		const rest = setTimeout(() => (app.pointer = null), GAZE_REST_MS);
+		return () => clearTimeout(rest);
+	});
 	const follow = $derived.by((): [number, number] => {
 		const at = app.pointer;
 		if (!at || !eyesButton || !app.eyes.follows) return [0, 0];
@@ -95,13 +102,12 @@
 		start = { x: event.screenX, y: event.screenY };
 	}
 
-	// The pointer on the eyes keeps them awake, and with "Wake when the pointer comes near" on
-	// (Lively) it wakes them too (SPEC §4). Otherwise sleeping eyes wait for a click or a tickle.
+	// The pointer on the eyes keeps them awake, and wakes them too (SPEC §4).
 	// touch() restarts the sleep timer, so it is rationed while the pointer moves.
 	let lastTouch = 0;
 	function wakeEyes() {
 		const now = performance.now();
-		if (app.eyes.sleeping ? !(app.eyes.lively && app.settings?.eyes.wakeOnHover) : now - lastTouch < 2000) return;
+		if (app.eyes.sleeping ? !app.eyes.lively : now - lastTouch < 2000) return;
 		lastTouch = now;
 		app.eyes.touch();
 	}
@@ -189,6 +195,11 @@
 		});
 	});
 
+	// Auto-collapse: as the bar eases shut on its own, the eyes settle with a slow half blink and a dip.
+	$effect(() => {
+		if (app.folding) untrack(() => eyes?.perk(0, true));
+	});
+
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
 			event.preventDefault();
@@ -204,12 +215,14 @@
 <div
 	class="head"
 	class:open
+	class:regrow
 	class:right={app.layout.alignRight}
 	class:above={app.layout.above}
 	class:tall={height > d.pillH}
 	class:travelling={app.travelling !== null}
 	class:arrived={app.arrived}
 	class:dragging={app.eyes.dragging}
+	class:folding={app.folding && !open}
 	style:--lean-x="{lean.x}px"
 	style:--lean-y="{lean.y}px"
 	style:width="{open ? width : d.pillW}px"
@@ -290,7 +303,7 @@
 	</button>
 
 	{#if open}
-		<div class="body" in:fade={{ duration: ms(180), delay: ms(60), easing: cubicOut }} out:fade={{ duration: ms(110) }}>
+		<div class="body" in:fade={{ duration: ms(180), delay: ms(60), easing: cubicOut }} out:fade={{ duration: ms(app.folding ? 240 : 110) }}>
 			<div class="field" bind:clientHeight={app.inputH}>
 				<textarea
 					bind:this={input}
@@ -325,16 +338,30 @@
 		/* Half the pill's height, in px: a bar that grows taller keeps the same corners. */
 		border-radius: var(--radius);
 		background: radial-gradient(ellipse 72% 72% at 50% 28%, var(--face-hi), var(--face-lo));
+		/* A theme's rim and inner glow; Midnight has none. */
+		box-shadow:
+			inset 0 0 0 1px var(--rim);
 		/* Closing eases in and finishes before the shell trims the window (App.svelte, 240 ms). */
 		transition:
 			width 190ms cubic-bezier(0.4, 0, 0.6, 1),
 			height 120ms cubic-bezier(0.22, 1, 0.36, 1);
 		contain: layout paint;
 	}
+	/* Auto-collapse folds slower and eases both ways (AUTO_FOLD_MS in stage.ts; App.svelte waits for it). */
+	.head.folding {
+		transition:
+			width 520ms cubic-bezier(0.65, 0, 0.35, 1),
+			height 300ms cubic-bezier(0.65, 0, 0.35, 1);
+	}
 	.head.open {
 		transition:
 			width 260ms cubic-bezier(0.22, 1, 0.36, 1),
 			height 120ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	/* After .open, which would otherwise win: the bar flipping sides snaps to the pill's width. */
+	.head.regrow,
+	.head.regrow .body {
+		transition: none;
 	}
 	/* The eyes sit in the anchored corner, in a box the size of the pill: left on the left half of
 	   the screen, right on the right half, and at the bottom when the bar grows upward. */
@@ -457,6 +484,14 @@
 		left: auto;
 		right: var(--pill-w);
 	}
+	/* On the eyes' side the message box and meter keep clear of any lock of hair falling over the
+	   bar (App.svelte). */
+	.head:not(.right) .body {
+		padding-left: var(--hair-in, 0px);
+	}
+	.head.right .body {
+		padding-right: var(--hair-in, 0px);
+	}
 	.field {
 		flex: 1;
 		min-width: 0;
@@ -493,7 +528,7 @@
 	}
 	textarea::-webkit-scrollbar-thumb {
 		border: 0;
-		background: rgb(255 255 255 / 0.2);
+		background: rgb(var(--ink) / 0.2);
 	}
 	textarea::placeholder {
 		color: var(--muted);

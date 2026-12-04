@@ -4,10 +4,10 @@
 //! One thread, asleep on a condvar unless there is something to read. It reads the caret a few
 //! times a second, and only for `TYPING_MS` after a key press that `hint` saw through Raw Input.
 //! Events go out only when the position moved by `MIN_MOVE` or more. Nothing runs while the
-//! setting is off or Battery saver is on, the eyes are hidden or asleep (the UI says so through
-//! `eyes_awake`), or a fullscreen app has focus. The one other job: while the eyes sleep in
-//! Lively with `wakeOnHover` on, the cursor is read every 250 ms and a single `pointer-near` event
-//! wakes them when it nears the pill. No UI Automation anywhere (ARCHITECTURE "Chromium cost").
+//! eyes are hidden or asleep (the UI says so through `eyes_awake`), or a fullscreen app has
+//! focus. The one other job: while the eyes sleep, the cursor is read every 250 ms and a single
+//! `pointer-near` event wakes them when it comes within `WAKE_DISTANCE_PX` of the pill. No UI
+//! Automation anywhere (ARCHITECTURE "Chromium cost").
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
@@ -27,7 +27,10 @@ const CARET_EVERY: Duration = Duration::from_millis(250);
 /// While the eyes sleep, the cursor is read this often and nothing else.
 const SLEEP_POLL: Duration = Duration::from_millis(250);
 
-/// Wake distance in logical px while waking for a near pointer is live (Lively, switch on), else -1.
+/// How near the pointer wakes sleeping eyes, in logical px (no setting: it reacts to the mouse).
+pub const WAKE_DISTANCE_PX: f64 = 48.0;
+
+/// Wake distance in logical px while waking for a near pointer is live (the eyes shown), else -1.
 static WAKE_DISTANCE: AtomicI32 = AtomicI32::new(-1);
 /// `pointer-near` was sent for this sleep; cleared when the eyes are awake again.
 static NEAR_SENT: AtomicBool = AtomicBool::new(false);
@@ -41,17 +44,15 @@ fn now_ms() -> u64 {
     START.get_or_init(Instant::now).elapsed().as_millis() as u64 + 1
 }
 
-/// Whether the caret glance is live for these settings (Lively, shown, switched on, Windows).
+/// Whether the caret glance is live for these settings: the eyes shown, on Windows.
 pub fn caret_for(settings: &Settings) -> bool {
-    let eyes = &settings.eyes;
-    eyes.lively() && eyes.motion.caret.on && cfg!(windows)
+    !settings.eyes.hidden && cfg!(windows)
 }
 
-/// The wake distance (logical px) while sleeping eyes should wake for a near pointer: Lively, the
-/// switch on.
+/// The wake distance (logical px) while sleeping eyes should wake for a near pointer: whenever
+/// the eyes are shown.
 pub fn wake_for(settings: &Settings) -> Option<f64> {
-    let eyes = &settings.eyes;
-    (eyes.lively() && eyes.wake_on_hover).then_some(eyes.wake_distance)
+    (!settings.eyes.hidden).then_some(WAKE_DISTANCE_PX)
 }
 
 /// Applies the settings; called at start and whenever they change.
@@ -209,21 +210,9 @@ mod tests {
     }
 
     #[test]
-    fn waking_by_proximity_is_lively_only_and_switchable() {
+    fn waking_by_proximity_is_on_unless_hidden() {
         let mut s = Settings::default();
-        assert_eq!(wake_for(&s), Some(48.0));
-        s.eyes.wake_distance = 120.0;
-        assert_eq!(wake_for(&s), Some(120.0));
-        s.eyes.wake_on_hover = false;
-        assert_eq!(wake_for(&s), None);
-        s.eyes.wake_on_hover = true;
-        s.eyes.effects = "saver".into();
-        assert_eq!(
-            wake_for(&s),
-            None,
-            "Battery saver wakes only on the eyes themselves"
-        );
-        s.eyes.effects = "lively".into();
+        assert_eq!(wake_for(&s), Some(WAKE_DISTANCE_PX));
         s.eyes.hidden = true;
         assert_eq!(wake_for(&s), None, "hidden");
     }
@@ -232,12 +221,6 @@ mod tests {
     fn caret_glance_follows_the_settings() {
         let mut s = Settings::default();
         assert_eq!(caret_for(&s), cfg!(windows));
-        s.eyes.motion.caret.on = false;
-        assert!(!caret_for(&s));
-        s.eyes.motion.caret.on = true;
-        s.eyes.effects = "saver".into();
-        assert!(!caret_for(&s));
-        s.eyes.effects = "lively".into();
         s.eyes.hidden = true;
         assert!(!caret_for(&s));
     }

@@ -201,11 +201,12 @@ pub fn configure(app: &AppHandle) -> bool {
     }
     let store = app.state::<settings::Store>();
     let key = secrets::get(secrets::Account::ApiKey);
-    let search_key = secrets::get(secrets::Account::SearchApiKey);
+    let settings = store.get();
+    // Only the chosen provider's key goes to the engine.
+    let search_key =
+        secrets::Account::for_search_provider(&settings.search.provider).and_then(secrets::get);
     let Some(message) =
-        store
-            .get()
-            .configure_command(&store.data_dir, key.as_deref(), search_key.as_deref())
+        settings.configure_command(&store.data_dir, key.as_deref(), search_key.as_deref())
     else {
         return false;
     };

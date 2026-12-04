@@ -64,7 +64,7 @@ export interface Field {
 }
 
 export type DotLoop = "listening" | "thinking" | "speaking" | "drawing" | "steam";
-export type DotBurst = "happy" | "hearts" | "surprised" | "sad" | "error" | "cleared" | "level" | "calm" | "hover" | "puff";
+export type DotBurst = "happy" | "hearts" | "surprised" | "sad" | "error" | "cleared" | "level" | "calm" | "hover" | "puff" | "laugh" | "sparkle" | "swirl";
 
 export function dotLoopFor(state: EyeState): DotLoop | null {
 	return state === "listening" || state === "thinking" || state === "speaking" || state === "drawing" ? state : null;
@@ -81,8 +81,30 @@ export function dotBurstFor(state: EyeState): DotBurst | null {
 		case "cleared":
 		case "hover":
 			return state;
+		// The puff: on the relieved look, or on the dazed one after a big build-up (whose relieved
+		// look that follows then bursts no more).
 		case "relieved":
+		case "dazed":
+		case "angry":
+		case "frustrated":
 			return "puff";
+		case "sorry":
+		case "disappointed":
+			return "sad";
+		case "scared":
+		case "nervous":
+			return "surprised";
+		case "calm":
+		case "sympathetic":
+		case "sleepy":
+			return "calm";
+		case "laughing":
+			return "laugh";
+		case "amazed":
+		case "grateful":
+			return "sparkle";
+		case "dizzy":
+			return "swirl";
 		default:
 			return null;
 	}
@@ -99,6 +121,9 @@ export const BURST_MS: Record<DotBurst, number> = {
 	calm: 900,
 	hover: 1000,
 	puff: 600,
+	laugh: 900,
+	sparkle: 1100,
+	swirl: 1400,
 };
 
 /** A burst's own colour, or null for the eyes' colour. */
@@ -220,6 +245,29 @@ export function burstField(kind: DotBurst, ax: number, ay: number, p: number, f:
 		case "puff": {
 			const head = -(6 + p * f.half * 1.6);
 			return clamp(Math.exp(-((ax / 14) ** 2)) * Math.exp(-(((ay - head) / 9) ** 2)) * (1 - p) * 1.3 * grain(ax, ay));
+		}
+		// Laughing: little bursts of dots hop up from above the eyes, a few at a time, in beats.
+		case "laugh": {
+			const col = Math.round(ax / PITCH);
+			if (Math.abs(ax) > (f.eyes ?? f.half) || ay > -2 || hash(col, 17) > 0.4) return 0;
+			const beat = (p * 3 + hash(col, 4) * 0.5) % 1;
+			const head = -6 - Math.sin(beat * Math.PI) * f.half * 0.9;
+			return Math.abs(ay - head) < PITCH * 1.2 ? clamp((1 - beat) * fade * 1.2) : 0;
+		}
+		// Awe and thanks: scattered dots around the eyes twinkle on and off.
+		case "sparkle": {
+			const cell = hash(Math.round(ax / PITCH), Math.round(ay / PITCH));
+			if (cell > 0.16 || d < f.half * 0.7 || d > reach * 0.7) return 0;
+			const phase = (p * 2 + cell * 6) % 1;
+			return clamp(Math.sin(phase * Math.PI) * fade * 1.3);
+		}
+		// Dizzy: a short arc of dots circles the eyes, going round twice.
+		case "swirl": {
+			const radius = f.half * 1.4;
+			const at = p * Math.PI * 4;
+			const diff = Math.atan2(ay, ax) - at;
+			const da = Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff)));
+			return da < 0.9 ? clamp(Math.exp(-(((d - radius) / 8) ** 2)) * (1 - da / 0.9) * fade * 1.3) : 0;
 		}
 		// A pointer resting on the pill: one soft ring, fainter than the happy one.
 		case "hover":

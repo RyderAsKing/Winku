@@ -106,7 +106,22 @@ export type Mood =
 	| "annoyed"
 	| "embarrassed"
 	| "bored"
-	| "wink";
+	| "wink"
+	| "angry"
+	| "scared"
+	| "disgusted"
+	| "sorry"
+	| "grateful"
+	| "calm"
+	| "laughing"
+	| "amazed"
+	| "determined"
+	| "nervous"
+	| "sympathetic"
+	| "disappointed"
+	| "frustrated"
+	| "dizzy"
+	| "sleepy";
 
 export type ErrorKind = "auth" | "network" | "model" | "config" | "engine";
 

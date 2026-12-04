@@ -4,6 +4,7 @@
 	// the loops (listening pulse, speaking bounce).
 	import type { ThinkingLevel } from "../../../../engine/src/protocol.ts";
 	import Eyes from "../lib/eyes/Eyes.svelte";
+	import Player from "./Player.svelte";
 	import FaceParts from "../lib/eyes/FaceParts.svelte";
 	import Hair from "../lib/eyes/Hair.svelte";
 	import { faceState } from "../lib/appearance.svelte.ts";
@@ -62,11 +63,30 @@
 		{ state: "embarrassed", label: "Embarrassed (mood)" },
 		{ state: "bored", label: "Bored (mood)" },
 		{ state: "wink", label: "Wink (mood)" },
+		{ state: "angry", label: "Angry (mood)" },
+		{ state: "scared", label: "Scared (mood)" },
+		{ state: "disgusted", label: "Disgusted (mood)" },
+		{ state: "sorry", label: "Sorry (mood)" },
+		{ state: "grateful", label: "Grateful (mood)" },
+		{ state: "calm", label: "Calm (mood)" },
+		{ state: "laughing", label: "Laughing (mood)" },
+		{ state: "amazed", label: "Amazed (mood)" },
+		{ state: "determined", label: "Determined (mood)" },
+		{ state: "nervous", label: "Nervous (mood)" },
+		{ state: "sympathetic", label: "Sympathetic (mood)" },
+		{ state: "disappointed", label: "Disappointed (mood)" },
+		{ state: "frustrated", label: "Frustrated (mood)" },
+		{ state: "dizzy", label: "Dizzy (for the toss) (mood)" },
+		{ state: "sleepy", label: "Sleepy (mood)" },
 		{ state: "squint", label: "Squint (idle micro-emotion)" },
 		{ state: "error", label: "Error" },
 		{ state: "cleared", label: "Cleared" },
-		{ state: "strained", label: "Strained (shaking the mouse)" },
+		{ state: "rattled", label: "Rattled (shake 0.15–0.4)" },
+		{ state: "reeling", label: "Reeling (shake 0.4–0.7)" },
+		{ state: "overloaded", label: "Overloaded (shake over 0.7)" },
+		{ state: "dazed", label: "Dazed (after a big puff)" },
 		{ state: "relieved", label: "Relieved (after the puff)" },
+		{ state: "relievedSweat", label: "Relieved + sweat (after a hard shake)" },
 		{ state: "sleeping", label: "Sleeping" },
 		{ state: "drawing", label: "Drawing" },
 	];
@@ -165,6 +185,11 @@
 				{/each}
 			</div>
 		{/each}
+	</section>
+
+	<section>
+		<h2>Sequence player (the real controller; see docs/EYES.md)</h2>
+		<Player />
 	</section>
 
 	<section>

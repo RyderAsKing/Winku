@@ -196,6 +196,6 @@ describe("pressure", () => {
 		expect(p.level).toBeLessThanOrEqual(1);
 		p.reset();
 		expect(p.level).toBe(0);
-		expect(p.advance(10_000)).toEqual({ level: 0, release: false });
+		expect(p.advance(10_000)).toEqual({ level: 0, release: false, peak: 0 });
 	});
 });

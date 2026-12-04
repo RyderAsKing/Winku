@@ -12,7 +12,6 @@
 	import { faceState } from "../appearance.svelte.ts";
 	import type { Motion } from "./motion.ts";
 	import { glanceFrames, holdIfSmall, saccadeFrames } from "./gaze.ts";
-	import { SPIN_AT } from "./pressure.ts";
 	import { lookFor, type EyeState } from "./look.ts";
 
 	interface Props {
@@ -51,7 +50,7 @@
 		hoverStill?: boolean;
 		/** The pointer follow jumped (saccades on), in eye-size units: the controller may blink. */
 		onsaccade?: (from: [number, number], to: [number, number]) => void;
-		/** Confusion pressure, 0…1: the wobble and the spin of the strained look follow it. */
+		/** Confusion pressure, 0…1 (the shake stages come in as `expression`). */
 		pressure?: number;
 	}
 
@@ -117,25 +116,27 @@
 	const shine = $derived(`translate(${(-(shown[0] + aim[0]) * 68 * 0.35 * highlightK).toFixed(2)}px, ${(-(shown[1] + aim[1]) * 68 * 0.35 * highlightK).toFixed(2)}px)`);
 	// A micro-emotion face scales its tilt and gaze; moods and states keep theirs.
 	const faceK = $derived((expression === "curious" || expression === "squint") && microScale !== 1 ? microScale : 1);
-	// Under pressure: above 0.15 a slight wobble, above 0.4 a stronger one and the gaze spinning in
-	// small circles. Two animations that exist only while the level holds and are cancelled after.
-	const strain = $derived(expression === "strained" ? (pressure >= SPIN_AT ? 2 : 1) : 0);
+	// Shaken (Confusion), both eyes always the same size and moving as one, like a jostled head:
+	// rattled jiggles the pair side to side; reeling jiggles harder and circles the gaze; overloaded
+	// keeps a small jiggle while the spirals spin. The animations exist only while their stage
+	// holds and are cancelled after (motion budget); reduced motion leaves still frames.
+	const strain = $derived(expression === "rattled" ? 1 : expression === "reeling" ? 2 : expression === "overloaded" ? 3 : 0);
 	$effect(() => {
 		const level = strain;
 		const el = pair;
 		const g = gazer;
 		if (!level || !el || !g || reduceMotion) return;
-		const a = level === 2 ? 3.5 : 1.6;
-		const wobble = el.animate([{ rotate: `${-a}deg` }, { rotate: `${a}deg` }], {
+		const a = (level === 2 ? 0.07 : level === 3 ? 0.05 : 0.04) * eyeSize;
+		const wobble = el.animate([{ translate: `${(-a).toFixed(2)}px 0` }, { translate: `${a.toFixed(2)}px 0` }], {
 			id: "wobble",
-			duration: level === 2 ? 110 : 170,
+			duration: level === 1 ? 150 : 115,
 			iterations: Number.POSITIVE_INFINITY,
 			direction: "alternate",
 			easing: "ease-in-out",
 		});
 		let spin: Animation | null = null;
 		if (level === 2) {
-			const r = 0.09 * eyeSize;
+			const r = 0.08 * eyeSize;
 			const ring = Array.from({ length: 9 }, (_, k) => ({ translate: `${(Math.cos((k / 8) * Math.PI * 2) * r).toFixed(2)}px ${(Math.sin((k / 8) * Math.PI * 2) * r).toFixed(2)}px` }));
 			spin = g.animate(ring, { id: "spin", duration: 900, iterations: Number.POSITIVE_INFINITY });
 		}
@@ -181,9 +182,9 @@
 
 	// A new expression shape (open eyes, happy arcs, hearts, closed) cross-fades with a small
 	// scale instead of swapping on one frame.
-	function morph(_node: SVGGElement, { out = false } = {}) {
+	function morph(_node: SVGGElement, { out = false, ms = 0 } = {}) {
 		return {
-			duration: reduceMotion ? 0 : out ? 140 : 200,
+			duration: reduceMotion ? 0 : ms || (out ? 140 : 200),
 			easing: cubicOut,
 			css: (t: number) => `opacity: ${t}; transform: scale(${(out ? 0.94 : 0.86) + (out ? 0.06 : 0.14) * t})`,
 		};
@@ -205,6 +206,47 @@
 			`C ${p(0.52, -0.02)}, ${p(0.08, 0.18)}, ${p(0, 0.38)} Z`,
 		].join(" ");
 	}
+
+	// A spiral for the dizzy eyes: `turns` turns out from the centre to radius `r`.
+	function spiralPath(cx: number, cy: number, r: number, turns: number): string {
+		const steps = 48;
+		let d = "";
+		for (let i = 0; i <= steps; i++) {
+			const t = i / steps;
+			const a = t * turns * Math.PI * 2;
+			d += `${i ? "L" : "M"} ${(cx + Math.cos(a) * r * t).toFixed(1)} ${(cy + Math.sin(a) * r * t).toFixed(1)} `;
+		}
+		return d;
+	}
+
+	/**
+	 * The spirals. Dizzy: turns twice, once, easing to a stop. Overloaded: spins while the pressure
+	 * holds (cancelled when it falls). Dazed (after the puff): slows to a stop and fades.
+	 */
+	type Reel = "once" | "spin" | "settle";
+	function reel(node: SVGGElement, mode: Reel) {
+		let running: Animation[] = [];
+		const start = (m: Reel) => {
+			if (reduceMotion) return;
+			// Carry on from the angle a spin has reached (a one-off "once" ends at a full turn).
+			const spinning = running.find((a) => a.id === "reel-spin");
+			const at = spinning ? -360 * ((Number(spinning.currentTime ?? 0) % 900) / 900) : 0;
+			for (const a of running) a.cancel();
+			if (m === "spin") running = [node.animate([{ rotate: `${at}deg` }, { rotate: `${at - 360}deg` }], { id: "reel-spin", duration: 900, iterations: Number.POSITIVE_INFINITY })];
+			else if (m === "settle")
+				running = [
+					node.animate([{ rotate: `${at}deg` }, { rotate: `${at - 300}deg` }], { duration: 1000, easing: "cubic-bezier(0.1, 0.6, 0.3, 1)", fill: "forwards" }),
+					node.animate([{ opacity: 1 }, { opacity: 0.4 }], { duration: 1000, easing: "ease-in", fill: "forwards" }),
+				];
+			else running = [node.animate([{ rotate: "0deg" }, { rotate: "-720deg" }], { duration: 1600, easing: "cubic-bezier(0.2, 0.6, 0.3, 1)" })];
+		};
+		start(mode);
+		return {
+			update: (m: Reel) => start(m),
+			destroy: () => running.forEach((a) => a.cancel()),
+		};
+	}
+	const reelMode = $derived<Reel>(expression === "overloaded" ? "spin" : expression === "dazed" ? "settle" : "once");
 
 	// ── loops ──
 	// Driven from script so that stopping one eases back to rest from wherever it was.
@@ -285,6 +327,8 @@
 	// ── one-off animations ──
 	let blinkers: HTMLElement[] = $state([]);
 	let glancer: HTMLElement | undefined = $state();
+	/** The sweat drop beside the left eye, when the look has one. */
+	let drop: SVGPathElement | undefined = $state();
 	let root: HTMLElement | undefined = $state();
 
 	function play(targets: (HTMLElement | undefined)[], keyframes: Keyframe[], duration: number) {
@@ -327,6 +371,20 @@
 			],
 			{ duration: 700, easing: "ease-in-out" },
 		);
+	}
+
+	/** Shaking off a big build-up: a quick blink with a shake of the head. */
+	export function shakeOff() {
+		if (reduceMotion) return;
+		blink("full");
+		glancer?.animate([{ rotate: "0deg" }, { rotate: "-6deg", offset: 0.25 }, { rotate: "6deg", offset: 0.55 }, { rotate: "-3deg", offset: 0.8 }, { rotate: "0deg" }], { duration: 480, easing: "ease-in-out" });
+	}
+
+	/** After a big puff: the sweat drop is wiped away with a small shake of the head. */
+	export function mop() {
+		if (reduceMotion) return;
+		drop?.animate([{ translate: "0 0", opacity: 0.9 }, { translate: "-10px -8px", opacity: 0 }], { duration: 500, easing: "ease-in", fill: "forwards" });
+		glancer?.animate([{ rotate: "0deg" }, { rotate: "-5deg", offset: 0.3 }, { rotate: "4deg", offset: 0.65 }, { rotate: "0deg" }], { duration: 560, easing: "ease-in-out" });
 	}
 
 	/** Centre of the eyes in window px and the eye size, to aim the caret glance from. */
@@ -440,6 +498,7 @@
 	bind:this={root}
 	class:still={reduceMotion || (hoverStill && expression === "hover")}
 	class:slow
+	class:asleep={expression === "sleeping"}
 	style:width="{width}px"
 	style:height="{box}px"
 	style:--c={look.colour}
@@ -511,6 +570,9 @@
 											<ellipse cx={C - 12} cy={bodyY + 18} rx="14" ry="10" fill="#fff" opacity="0.82" />
 											<circle cx={C + 12} cy={bodyY + 24} r="3.2" fill="#fff" opacity="0.95" />
 										</g>
+										{#if look.sweat && side === 0}
+											<path bind:this={drop} d="M 16 22 Q 22 34 14 40 Q 10 30 16 22 Z" fill="#7FD4FF" opacity="0.9" />
+										{/if}
 										{#if look.tear && side === 1}
 											<path d="M 90 64 Q 96 76 88 82 Q 84 72 90 64 Z" fill="#7FD4FF" opacity="0.9" />
 										{/if}
@@ -528,6 +590,14 @@
 										<g class="shine" style:transform={shine}>
 											<ellipse cx={C - 13} cy="44" rx="9" ry="6.5" fill="#fff" opacity="0.88" />
 											<circle cx={C + 12} cy="49" r="2.8" fill="#fff" opacity="0.95" />
+										</g>
+									</g>
+								{:else if shapeOf(side) === "spiral"}
+									<g class="shape" in:morph out:morph={{ out: true, ms: 320 }}>
+										<g use:reel={reelMode} style:transform-origin="{C}px 54px">
+											<circle cx={C} cy="54" r="31" style:fill={look.colour} opacity="0.16" />
+											<path d={spiralPath(C, 54, 29, 2.6)} fill="none" style:stroke={look.colour} stroke-width="11" stroke-linecap="round" filter="url(#{uid}-bloom-{side})" opacity="0.9" />
+											<path d={spiralPath(C, 54, 29, 2.6)} fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0.85" />
 										</g>
 									</g>
 								{:else}
@@ -576,6 +646,12 @@
 			</div>
 		</div>
 	</div>
+
+	{#if expression === "sleeping" && !reduceMotion}
+		<div class="zzz" style:left="{spacing + box * 0.82}px" style:--size="{eyeSize}px" aria-hidden="true">
+			<span>z</span><span>z</span><span>z</span>
+		</div>
+	{/if}
 
 	<div class="blush" class:on={look.blush} style:--size="{eyeSize}px" aria-hidden="true">
 		<span style:left="{box / 2 - eyeSize * 0.45}px"></span>
@@ -679,6 +755,61 @@
 	.still rect,
 	.still path {
 		transition: none;
+	}
+
+	/* Asleep: the pair breathes slowly (its own scale, so it adds to any transform). */
+	.asleep:not(.still) .glancer {
+		animation: breathe 4.2s ease-in-out infinite;
+	}
+	@keyframes breathe {
+		0%,
+		100% {
+			scale: 1;
+			translate: 0 0;
+		}
+		50% {
+			scale: 1.045 1.08;
+			translate: 0 1px;
+		}
+	}
+	/* Three small z's drift up and fade beside the right eye, one after another. */
+	.zzz {
+		position: absolute;
+		top: 0;
+		pointer-events: none;
+	}
+	.zzz span {
+		position: absolute;
+		left: 0;
+		top: calc(var(--size) * 0.1);
+		font: 800 calc(var(--size) * 0.42) / 1 var(--font, system-ui);
+		color: var(--c);
+		opacity: 0;
+		text-shadow: 0 0 6px var(--c);
+		animation: zfloat 3.6s ease-out infinite;
+	}
+	.zzz span:nth-child(2) {
+		animation-delay: 1.2s;
+		font-size: calc(var(--size) * 0.52);
+	}
+	.zzz span:nth-child(3) {
+		animation-delay: 2.4s;
+		font-size: calc(var(--size) * 0.62);
+	}
+	@keyframes zfloat {
+		0% {
+			opacity: 0;
+			translate: 0 0;
+			rotate: -8deg;
+		}
+		20% {
+			opacity: 0.85;
+		}
+		100% {
+			opacity: 0;
+			translate: calc(var(--size) * 0.35) calc(var(--size) * -0.75);
+			rotate: 10deg;
+		}
 	}
 
 	.blush span {

@@ -12,7 +12,7 @@ import { EyeController } from "../lib/eyes/controller.svelte.ts";
 import { defaultMotion } from "../lib/eyes/motion.ts";
 import { applyAppearance } from "../lib/appearance.svelte.ts";
 import { restingTint } from "../lib/appearance.ts";
-import { lidFor, saysThanks } from "../lib/eyes/look.ts";
+import { fallbackLook, lidFor, saysThanks } from "../lib/eyes/look.ts";
 import type { Settings } from "../lib/settings.ts";
 import {
 	type DownloadProgress,
@@ -461,6 +461,7 @@ export class MainState {
 
 	/** Answer a permission request. "Always" also remembers the command in settings. */
 	async decidePermission(ask: PermissionAsk, decision: Decision) {
+		if (!ask.decided) this.eyes.permissionAnswered();
 		ask.decided = decision;
 		await shell.respond({ type: "response", id: ask.requestId, ok: true, data: { decision } });
 		if (decision === "always" && this.settings && !this.settings.alwaysAllow.includes(ask.allowKey)) {
@@ -836,6 +837,7 @@ export class MainState {
 				}
 				if (reply && reply.id !== message.id) break;
 				reply?.tools.push({ toolCallId: message.toolCallId, name: message.name, summary: message.summary, ok: null });
+				this.eyes.step();
 				this.eyes.setActivity("thinking");
 				break;
 			case "tool_end": {
@@ -866,7 +868,12 @@ export class MainState {
 				}
 				this.busy = false;
 				if (message.aborted) this.eyes.setActivity("idle");
-				else if (!reply?.error) this.eyes.replyFinished(message.mood, saysThanks(this.#lastUserText));
+				else if (!reply?.error) {
+					// Fallback rules when the model sent no tag: a failed tool, an apology or a sad user.
+					const failed = reply?.tools.some((t) => t.ok === false);
+					const fallback = failed ? "sorry" : fallbackLook(this.#lastUserText, message.text);
+					this.eyes.replyFinished(message.mood, saysThanks(this.#lastUserText), Date.now(), fallback);
+				}
 				this.#speakReply(message.id, message.text, message.aborted || Boolean(reply?.error));
 				void this.loadTranscript();
 				this.#armBubble();
@@ -935,6 +942,8 @@ export class MainState {
 						allowKey: message.params.allowKey,
 					};
 					const target = reply && (!message.params.replyId || message.params.replyId === reply.id) ? reply : null;
+					// Nervous until it is answered (docs/EYES.md).
+					this.eyes.permissionAsked();
 					if (target) target.permissions = [...(target.permissions ?? []), ask];
 					else {
 						this.reply = emptyReply(message.params.replyId ?? newId("ask"), { permissions: [ask] });

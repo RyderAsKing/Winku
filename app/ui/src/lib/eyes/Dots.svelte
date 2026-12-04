@@ -23,9 +23,13 @@
 		reduceMotion: boolean;
 		/** Microphone level while listening, 0…1. */
 		level?: number;
+		/** No hover ripple (reduced motion). */
+		still?: boolean;
+		/** Hover intensity: scales the hover ripple. */
+		hoverStrength?: number;
 	}
 
-	let { width, height, pillW, pillH, alignRight, above, expression, colour, animate, reduceMotion, level = 0 }: Props = $props();
+	let { width, height, pillW, pillH, alignRight, above, expression, colour, animate, reduceMotion, level = 0, still = false, hoverStrength = 1 }: Props = $props();
 
 	let canvas: HTMLCanvasElement | undefined = $state();
 	interface Running {
@@ -60,7 +64,9 @@
 		const from = last;
 		last = now;
 		const kind = from !== null && from !== now ? dotBurstFor(now) : null;
-		if (kind) untrack(() => burst(kind));
+		if (kind === "hover") {
+			if (!still) untrack(() => burst(kind, { strength: hoverStrength }));
+		} else if (kind) untrack(() => burst(kind));
 	});
 
 	$effect(() => {

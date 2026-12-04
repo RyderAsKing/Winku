@@ -380,6 +380,42 @@ pub fn within(rect: Rect, point: (f64, f64), distance: f64) -> bool {
     dx.hypot(dy) <= distance
 }
 
+/// Whether the cursor (physical px) is within `distance` logical px of the pill `anchor`
+/// (physical px) on a monitor of the given scale.
+pub fn cursor_near(anchor: Rect, cursor: (i32, i32), distance: f64, scale: f64) -> bool {
+    let s = if scale > 0.0 { scale } else { 1.0 };
+    within(
+        anchor,
+        (f64::from(cursor.0), f64::from(cursor.1)),
+        distance * s,
+    )
+}
+
+/// Whether the cursor is within `distance` logical px of the pill on screen. False until the pill
+/// has been placed.
+pub fn pill_near(app: &AppHandle, cursor: (i32, i32), distance: f64) -> bool {
+    let Ok(window) = main_window(app) else {
+        return false;
+    };
+    let Some(anchor) = app.state::<WindowState>().view().anchor else {
+        return false;
+    };
+    let all = monitors(&window);
+    let Some(here) = monitor_at(&all, anchor.x + anchor.w / 2.0, anchor.y + anchor.h / 2.0) else {
+        return false;
+    };
+    // macOS reports the cursor in points; the anchor is in physical px.
+    let cursor = if cfg!(target_os = "macos") {
+        (
+            (f64::from(cursor.0) * here.scale).round() as i32,
+            (f64::from(cursor.1) * here.scale).round() as i32,
+        )
+    } else {
+        cursor
+    };
+    cursor_near(anchor, cursor, distance, here.scale)
+}
+
 /// Ease-out-back: fast at first, a small overshoot (about 7%), then settling onto the target.
 pub fn ease_out_back(t: f64) -> f64 {
     let u = t.clamp(0.0, 1.0) - 1.0;
@@ -1674,6 +1710,19 @@ mod tests {
         assert!(within(p, (232.0, 120.0), 40.0), "40 px to the right");
         assert!(!within(p, (233.0, 120.0), 40.0));
         assert!(!within(p, (232.0, 196.0), 40.0), "diagonal is farther");
+    }
+
+    #[test]
+    fn cursor_near_scales_the_distance_to_physical_px() {
+        let p = pill_at(100.0, 100.0);
+        // 48 logical px at 2x is 96 physical px.
+        assert!(cursor_near(p, (p.right() as i32 + 96, 120), 48.0, 2.0));
+        assert!(!cursor_near(p, (p.right() as i32 + 97, 120), 48.0, 2.0));
+        assert!(
+            cursor_near(p, (p.x as i32 + 5, p.y as i32 + 5), 0.0, 1.0),
+            "on it"
+        );
+        assert!(!cursor_near(p, (p.right() as i32 + 1, 120), 0.0, 1.0));
     }
 
     #[test]

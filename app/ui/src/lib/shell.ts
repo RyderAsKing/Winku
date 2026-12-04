@@ -288,6 +288,8 @@ export const shell = {
 export const onEngine = (handler: (message: EngineMessage) => void) => listen<EngineMessage>("engine", handler);
 export const onUi = (handler: (event: UiEvent) => void) => listen<UiEvent>("ui", handler);
 /** The text caret of the app being typed in, in logical px from the main window's top-left (Lively eyes). */
+/** Lively: the pointer came near the pill (the shell polls while the eyes sleep): wake the eyes. */
+export const onPointerNear = (handler: () => void) => listen<null>("pointer-near", () => handler());
 export const onCaret = (handler: (at: { x: number; y: number }) => void) => listen<{ x: number; y: number }>("caret", handler);
 
 export const onSettingsChanged = (handler: (settings: Settings) => void) => listen<Settings>("settings_changed", handler);

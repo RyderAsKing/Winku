@@ -3,6 +3,7 @@
 //   ?connect=1     no provider yet (Connect form)
 //   ?ctx=0.62      context fullness
 //   ?thinking=high Main thinking level
+//   ?theme=snow    a face theme; ?eye=pink or ?eye=custom&hex=ff8800 an eye colour
 //   ?noroom=1      the pill is against the screen edge: no strip for the meter while typing
 //   ?altgr=1       the keyboard layout has AltGr (Settings offers Ctrl+Shift)
 //   ?taken=action2 a hotkey another app already registered
@@ -11,6 +12,7 @@
 //   ?empty=1       no History entries
 //   ?tasks=1       three scheduled tasks, and a scheduled run and a notice in the transcript
 import type { Command, ExtensionInfo, HistoryEntry, MemoryOverview, MemoryPreview, ModelInfo, ProviderInfo, TaskInfo, ThinkingLevel, TranscriptItem } from "../../../../engine/src/protocol.ts";
+import { customColourOf, eyeColourOf, themeOf } from "./appearance.ts";
 import { defaultSettings } from "./defaults.ts";
 import type { Settings } from "./settings.ts";
 import type { ShellImpl } from "./shell.ts";
@@ -123,6 +125,10 @@ export function createMockShell(): ShellImpl {
 	let settings: Settings = defaultSettings();
 	const size = params.get("size");
 	if (size === "medium" || size === "large") settings = { ...settings, eyes: { ...settings.eyes, size } };
+	// ?theme=snow and ?eye=pink (or ?eye=custom&hex=ff8800) preview a theme and an eye colour.
+	const theme = themeOf(params.get("theme"));
+	const eye = eyeColourOf(params.get("eye"));
+	settings = { ...settings, eyes: { ...settings.eyes, theme, eyeColour: eye, customColour: customColourOf(`#${params.get("hex") ?? ""}`) } };
 	// ?left puts the pill on the left half of the screen, ?low in the lower part.
 	const layout = { alignRight: !params.has("left"), above: params.has("low"), room: !params.has("noroom") };
 	let hasKey = !params.has("connect");

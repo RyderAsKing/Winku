@@ -7,6 +7,8 @@
 	import { untrack } from "svelte";
 	import { cubicOut } from "svelte/easing";
 	import { Tween } from "svelte/motion";
+	import { onFace, THEMES, type ThemeId } from "../appearance.ts";
+	import { faceState } from "../appearance.svelte.ts";
 	import { lookFor, type EyeState } from "./look.ts";
 
 	interface Props {
@@ -25,12 +27,19 @@
 		reduceMotion?: boolean;
 		/** Where the eyes look, toward the pointer, in eye-size units (gaze.ts). On top of the look's own gaze. */
 		follow?: [number, number];
+		/** The theme whose face the eyes sit on, when not the page's own (the gallery). */
+		theme?: ThemeId;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0] }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme }: Props = $props();
 
 	const uid = $props.id();
-	const look = $derived(lookFor(expression, tint));
+	const rawLook = $derived(lookFor(expression, tint));
+	// On a light face the colour is darkened to stay visible; dark faces draw it as it is.
+	const look = $derived.by(() => {
+		const t = theme ?? faceState.theme;
+		return THEMES[t].light ? { ...rawLook, colour: onFace(rawLook.colour, t) } : rawLook;
+	});
 	const box = $derived((eyeSize * 108) / 68);
 	const width = $derived(spacing + box);
 	const loop = $derived(animate && !reduceMotion ? look.loop : "none");

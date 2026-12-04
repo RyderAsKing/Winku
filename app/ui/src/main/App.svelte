@@ -348,7 +348,7 @@
 	.bubble {
 		min-height: 0;
 		border-radius: 18px; /* BUBBLE_RADIUS in stage.ts */
-		background: rgb(14 16 21 / 0.88);
+		background: rgb(var(--surface-rgb) / 0.88);
 		overflow-wrap: anywhere;
 	}
 	.pad {
@@ -385,7 +385,7 @@
 		max-width: var(--bar-w);
 		max-height: var(--bubble-max);
 		overflow: hidden;
-		background: rgb(14 16 21);
+		background: rgb(var(--surface-rgb));
 		transform-origin: 0 0;
 	}
 	.right .hint-bubble {

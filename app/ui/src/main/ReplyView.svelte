@@ -155,7 +155,7 @@
 		overflow: auto;
 		padding: 8px 10px;
 		border-radius: 8px;
-		background: rgb(0 0 0 / 0.32);
+		background: var(--code-bg);
 		overflow-wrap: anywhere;
 		font-size: 12px;
 		white-space: pre-wrap;
@@ -170,13 +170,13 @@
 		padding: 0 12px;
 		border-radius: 999px;
 		border: 0;
-		background: rgb(255 255 255 / 0.08);
+		background: rgb(var(--ink) / 0.08);
 		font-size: 12px;
 		cursor: pointer;
 	}
 	.choices .accept {
 		background: var(--accent);
-		color: #071012;
+		color: var(--on-accent);
 		font-weight: 600;
 	}
 	.reply {
@@ -225,7 +225,7 @@
 		min-width: 0;
 		padding: 2px 7px;
 		border-radius: 6px;
-		background: rgb(255 255 255 / 0.06);
+		background: rgb(var(--ink) / 0.06);
 		color: var(--muted);
 		white-space: nowrap;
 		overflow: hidden;
@@ -238,7 +238,7 @@
 		margin: 4px 0 6px;
 		padding: 8px 10px;
 		border-radius: 8px;
-		background: rgb(0 0 0 / 0.32);
+		background: var(--code-bg);
 		font-family: var(--mono);
 		font-size: 11px;
 		white-space: pre-wrap;

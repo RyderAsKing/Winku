@@ -16,12 +16,12 @@
 		padding: 0;
 		border-radius: 999px;
 		border: 0;
-		background: rgb(255 255 255 / 0.14);
+		background: rgb(var(--ink) / 0.14);
 		cursor: pointer;
 		transition: background-color 160ms ease;
 	}
 	.switch:hover {
-		background: rgb(255 255 255 / 0.2);
+		background: rgb(var(--ink) / 0.2);
 	}
 	.knob {
 		position: absolute;
@@ -39,7 +39,7 @@
 	}
 	.switch[aria-checked="true"] .knob {
 		translate: 16px 0;
-		background: #041314;
+		background: var(--on-accent);
 		box-shadow: none;
 	}
 </style>

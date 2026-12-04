@@ -1,4 +1,5 @@
 // Mirror of app/src-tauri/src/settings.rs. Keep the two in sync; docs/ARCHITECTURE.md has the schema.
+import type { EyeColourId, ThemeId } from "./appearance.ts";
 import type { ActionSpec, ModelChoice, ProviderConfig, SpeechLength } from "../../../../engine/src/protocol.ts";
 
 export type ReplyMode = "mirror" | "always_voice" | "always_text";
@@ -40,6 +41,12 @@ export interface Settings {
 		hidden: boolean;
 		size: EyeSize;
 		positions: Record<string, { x: number; y: number }>;
+		/** Face theme (SPEC §4): midnight is today's dark look. */
+		theme: ThemeId;
+		/** Resting eye colour: by thinking level, a fixed colour or `custom`. */
+		eyeColour: EyeColourId;
+		/** `#RRGGBB`, used when `eyeColour` is custom. */
+		customColour: string;
 		/** Fold the open bar to the pill after `collapseSeconds` with nothing happening (SPEC §3). */
 		autoCollapse: boolean;
 		/** 5–1800. */

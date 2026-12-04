@@ -1152,7 +1152,7 @@
 				<h3>Web search</h3>
 				<div class="group">
 					<div class="row">
-						<div class="label"><span class="title">Search with</span><span class="desc">{settings.search.provider === "off" ? "No search provider chosen. Winku can still read pages you or it link to; pick one to let it search." : "SearXNG needs no account or key."}</span></div>
+						<div class="label"><span class="title">Search with</span><span class="desc">{settings.search.provider === "off" ? "No search provider chosen. Winku can still read pages you or it link to; pick one to let it search." : keyedSearch ? `Needs a ${keyedSearch.name} API key.` : "Needs no account or key."}</span></div>
 						<div class="inline">
 							<Select label="Search provider" options={SEARCH_OPTIONS} value={settings.search.provider} onchange={changeSearchProvider} />
 						</div>
@@ -1188,7 +1188,7 @@
 							</div>
 						{/if}
 					{/if}
-					{#if settings.search.provider !== "off"}
+					{#if settings.search.provider === "searxng" || (keyedSearch && searchKeys[keyedSearch.id])}
 						<div class="row stack">
 							<div class="label">
 								<span class="title">Test search</span>

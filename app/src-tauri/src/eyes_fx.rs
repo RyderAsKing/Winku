@@ -146,8 +146,15 @@ fn emit_near(app: &AppHandle) {
     let _ = app.emit_to(crate::window::MAIN, "pointer-near", ());
 }
 
+/// Whether a sleeping-eyes check should ask where the pill is: only when the cursor moved since
+/// the last check (`pill_near` lists the monitors, a round trip to the main thread).
+fn near_check_due(last: Option<(i32, i32)>, now: (i32, i32)) -> bool {
+    last != Some(now)
+}
+
 fn run(app: &AppHandle) {
     let mut last_caret: Option<(f64, f64)> = None;
+    let mut last_cursor: Option<(i32, i32)> = None;
     loop {
         let awake = AWAKE.load(Ordering::SeqCst);
         let wake_distance = WAKE_DISTANCE.load(Ordering::SeqCst);
@@ -159,7 +166,9 @@ fn run(app: &AppHandle) {
                 continue;
             }
             if let Some(p) = crate::platform::cursor_position() {
-                if crate::window::pill_near(app, p, f64::from(wake_distance)) {
+                let due = near_check_due(last_cursor, p);
+                last_cursor = Some(p);
+                if due && crate::window::pill_near(app, p, f64::from(wake_distance)) {
                     NEAR_SENT.store(true, Ordering::SeqCst);
                     emit_near(app);
                     continue;
@@ -168,6 +177,7 @@ fn run(app: &AppHandle) {
             wait(Some(SLEEP_POLL));
             continue;
         }
+        last_cursor = None;
         let live = CARET_ON.load(Ordering::SeqCst) && awake && !crate::fullscreen::active();
         if !live || !typing_recent() {
             last_caret = None;
@@ -207,6 +217,13 @@ mod tests {
         assert!(moved_enough(None, (0.0, 0.0)));
         assert!(!moved_enough(Some((10.0, 10.0)), (13.0, 12.0)));
         assert!(moved_enough(Some((10.0, 10.0)), (16.0, 10.0)));
+    }
+
+    #[test]
+    fn a_still_cursor_is_not_checked_again() {
+        assert!(near_check_due(None, (5, 5)));
+        assert!(!near_check_due(Some((5, 5)), (5, 5)));
+        assert!(near_check_due(Some((5, 5)), (6, 5)));
     }
 
     #[test]

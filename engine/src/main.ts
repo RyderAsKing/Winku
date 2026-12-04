@@ -109,6 +109,8 @@ async function handle(message: Command): Promise<unknown> {
 			await removeExtension(message.name);
 			return undefined;
 		}
+		case "search_test":
+			return engine.searchTest(message.query);
 		case "list_models":
 			return listModels(message.provider, message.apiKey);
 		case "test_connection":

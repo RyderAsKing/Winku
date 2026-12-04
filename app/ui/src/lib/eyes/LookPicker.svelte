@@ -28,7 +28,7 @@
 	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
 	<div class="preview" style={themeStyle(themeOf(eyes.theme), true)}>
 		<div class="pill" role="img" aria-label="Preview of the eyes with the chosen theme and colour">
-			<Eyes expression="idle" {tint} eyeSize={30} spacing={40} />
+			<Eyes expression="idle" {tint} eyeSize={20} spacing={27} />
 		</div>
 		<div class="sample" aria-hidden="true">
 			<span class="bubble">Hello, this is how replies look.</span>
@@ -97,13 +97,12 @@
 	.pill {
 		display: grid;
 		place-items: center;
-		width: 200px;
-		height: 84px;
+		/* The small pill, at its real size (stage.ts). */
+		width: 92px;
+		height: 56px;
 		border-radius: 999px;
 		background: radial-gradient(ellipse 72% 72% at 50% 28%, var(--face-hi), var(--face-lo));
-		box-shadow:
-			inset 0 0 0 1px var(--rim),
-			inset 0 0 16px var(--rim-glow);
+		box-shadow: inset 0 0 0 1px var(--rim);
 	}
 	.bubble {
 		display: inline-block;

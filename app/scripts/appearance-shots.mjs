@@ -25,14 +25,11 @@ for (const part of ["hair", "mustache", "beard"]) {
 	await row.screenshot({ path: path.join(out, `${part}${hex ? `-${hex}` : ""}.png`) });
 }
 
-// Settings > Appearance, each tab, with a few parts picked so the preview shows them.
-await page.setViewportSize({ width: 860, height: 900 });
+// Settings > Appearance (one page), with a few parts picked so the preview shows them.
+await page.setViewportSize({ width: 860, height: 1400 });
 await page.goto(`${baseURL}/settings.html?hair=swept&mustache=classic&beard=goatee&lashes=feminine&brows=natural#appearance`);
-for (const tab of ["Hair", "Eyes", "Face"]) {
-	await page.getByRole("tab", { name: tab }).click();
-	await page.waitForTimeout(150);
-	await page.locator("main, .content").first().screenshot({ path: path.join(out, `settings-${tab.toLowerCase()}.png`) });
-}
+await page.waitForTimeout(150);
+await page.locator("main, .content").first().screenshot({ path: path.join(out, "settings.png") });
 // The main window with the window region applied (?clip, mock.ts): every hair style at Small and
 // Large, with the pill against the right and the left screen edge. Anything the real window
 // would cut off is cut off here too. One contact sheet per size.

@@ -848,7 +848,7 @@
 		{ id: "actions", name: "Actions", desc: "Select text in any app, then press the action's key.", alert: false },
 		{ id: "keys", name: "Keys", desc: "Click a key, then press the new combination. Esc cancels.", alert: keysAlert },
 		{ id: "eyes", name: "Eyes", desc: "How Winku sits on your screen.", alert: false },
-		{ id: "appearance", name: "Appearance", desc: "Hair, eyes and face. Every part has its own colour.", alert: false },
+		{ id: "appearance", name: "Appearance", desc: "Hair, eyebrows, eyelashes, eye colour, mustache and beard.", alert: false },
 		{
 			id: "schedules",
 			name: "Schedules",

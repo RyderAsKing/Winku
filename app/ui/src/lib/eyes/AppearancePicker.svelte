@@ -1,8 +1,7 @@
 <script lang="ts">
-	// Settings > Appearance (SPEC §4): Hair (head hair, mustache, beard), Eyes (eye colour, lashes,
-	// brows) and Face (room for the face's shape, nose and mouth, which come later), under one
-	// preview of the pill on the chosen theme that shows each pick at once. Every part has its own
-	// colour. The preview is a still pill (nothing animates here).
+	// Settings > Appearance (SPEC §4): hair, eyebrows, eyelashes, eye colour, mustache and beard on
+	// one page, under a preview of the pill on the chosen theme that shows each pick at once. Every
+	// part has its own colour. The preview is a still pill (nothing animates here).
 	import {
 		type Appearance,
 		BEARD_IDS,
@@ -39,22 +38,15 @@
 		appearance,
 		oneyes,
 		onchange,
-		tab = $bindable("hair"),
 	}: {
 		eyes: Settings["eyes"];
 		appearance: Appearance;
 		oneyes: (patch: Partial<Settings["eyes"]>) => void;
 		onchange: (patch: Partial<Appearance>) => void;
-		tab?: "hair" | "eyes" | "face";
 	} = $props();
 
 	/** The pill at the size chosen in Settings > Eyes > Size, as it is on screen. */
 	const d = $derived(SIZES[eyes.size] ?? SIZES.small);
-	const TABS = [
-		{ id: "hair", label: "Hair" },
-		{ id: "eyes", label: "Eyes" },
-		{ id: "face", label: "Face" },
-	] as const;
 
 	const theme = $derived(themeOf(eyes.theme));
 	const inks = $derived(partColours(appearance, theme));
@@ -112,60 +104,45 @@
 		</div>
 	</div>
 
-	<div class="tabs" role="tablist" aria-label="Appearance">
-		{#each TABS as t (t.id)}
-			<button type="button" role="tab" id="appearance-tab-{t.id}" aria-selected={tab === t.id} aria-controls="appearance-panel" class:on={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>
-		{/each}
-	</div>
-
-	<div class="panel" role="tabpanel" id="appearance-panel" aria-labelledby="appearance-tab-{tab}">
-		{#if tab === "hair"}
-			{@render styles("Hair", HAIR_IDS, HAIR_LABELS, appearance.hair, (hair) => onchange({ hair }))}
-			{@render colours("Hair", appearance.hairColour, appearance.hairColour, (hex) => onchange({ hairColour: hex ?? appearance.hairColour }), null)}
-			{@render styles("Mustache", MUSTACHE_IDS, MUSTACHE_LABELS, appearance.mustache, (mustache) => onchange({ mustache }))}
-			{#if appearance.mustache !== "none"}
-				{@render colours("Mustache", appearance.mustacheColour, inks.mustache, (hex) => onchange({ mustacheColour: hex }), { label: "Same as hair", colour: appearance.hairColour })}
-			{/if}
-			{@render styles("Beard", BEARD_IDS, BEARD_LABELS, appearance.beard, (beard) => onchange({ beard }))}
-			{#if appearance.beard !== "none"}
-				{@render colours("Beard", appearance.beardColour, inks.beard, (hex) => onchange({ beardColour: hex }), { label: "Same as hair", colour: appearance.hairColour })}
-			{/if}
-		{:else if tab === "eyes"}
-			<div class="block">
-				<span class="title" id="colour-label">Eye colour</span>
-				<div class="swatches" role="radiogroup" aria-labelledby="colour-label">
-					<button type="button" role="radio" aria-checked={eyes.eyeColour === "level"} class="chipbtn" class:on={eyes.eyeColour === "level"} onclick={() => oneyes({ eyeColour: "level" })}>
-						<span class="chip rainbow"></span>
-						{EYE_COLOUR_LABELS.level}
-					</button>
-					{#each EYE_COLOUR_IDS.filter((id) => id !== "level" && id !== "custom") as id (id)}
-						<button type="button" role="radio" aria-checked={eyes.eyeColour === id} class="chipbtn" class:on={eyes.eyeColour === id} onclick={() => oneyes({ eyeColour: id })}>
-							<span class="chip" style:background={swatch(id as Exclude<EyeColourId, "level" | "custom">)}></span>
-							{EYE_COLOUR_LABELS[id]}
-						</button>
-					{/each}
-					<label class="chipbtn" class:on={eyes.eyeColour === "custom"}>
-						<input type="color" aria-label="Custom eye colour" value={customValue.toLowerCase()} oninput={(e) => oneyes({ eyeColour: "custom", customColour: customColourOf(e.currentTarget.value) })} />
-						Custom
-					</label>
-				</div>
-				<p class="note">Listening, thinking, error and the other state colours stay as they are; this sets the resting colour.</p>
-			</div>
-			{@render styles("Eyelashes", LASH_IDS, LASH_LABELS, appearance.lashes, (lashes) => onchange({ lashes }))}
-			{#if appearance.lashes !== "none"}
-				{@render colours("Eyelash", appearance.lashColour, inks.lashes, (hex) => onchange({ lashColour: hex }), { label: "Auto", colour: autoInk })}
-			{/if}
-			{@render styles("Eyebrows", BROW_IDS, BROW_LABELS, appearance.brows, (brows) => onchange({ brows }))}
-			{#if appearance.brows !== "none"}
-				{@render colours("Eyebrow", appearance.browColour, inks.brows, (hex) => onchange({ browColour: hex }), { label: "Auto", colour: autoInk })}
-			{/if}
-		{:else}
-			<div class="soon">
-				<span class="title">Face shape, nose and mouth</span>
-				<p class="note">Coming next: the pill itself becomes Winku's face, with a shape, a nose and a mouth you can pick here, each in its own colour.</p>
-			</div>
+	<!-- Every part on one page, in the order they sit on the face, top to bottom. -->
+		{@render styles("Hair", HAIR_IDS, HAIR_LABELS, appearance.hair, (hair) => onchange({ hair }))}
+		{@render colours("Hair", appearance.hairColour, appearance.hairColour, (hex) => onchange({ hairColour: hex ?? appearance.hairColour }), null)}
+		{@render styles("Eyebrows", BROW_IDS, BROW_LABELS, appearance.brows, (brows) => onchange({ brows }))}
+		{#if appearance.brows !== "none"}
+			{@render colours("Eyebrow", appearance.browColour, inks.brows, (hex) => onchange({ browColour: hex }), { label: "Auto", colour: autoInk })}
 		{/if}
-	</div>
+		{@render styles("Eyelashes", LASH_IDS, LASH_LABELS, appearance.lashes, (lashes) => onchange({ lashes }))}
+		{#if appearance.lashes !== "none"}
+			{@render colours("Eyelash", appearance.lashColour, inks.lashes, (hex) => onchange({ lashColour: hex }), { label: "Auto", colour: autoInk })}
+		{/if}
+		<div class="block">
+			<span class="title" id="colour-label">Eye colour</span>
+			<div class="swatches" role="radiogroup" aria-labelledby="colour-label">
+				<button type="button" role="radio" aria-checked={eyes.eyeColour === "level"} class="chipbtn" class:on={eyes.eyeColour === "level"} onclick={() => oneyes({ eyeColour: "level" })}>
+					<span class="chip rainbow"></span>
+					{EYE_COLOUR_LABELS.level}
+				</button>
+				{#each EYE_COLOUR_IDS.filter((id) => id !== "level" && id !== "custom") as id (id)}
+					<button type="button" role="radio" aria-checked={eyes.eyeColour === id} class="chipbtn" class:on={eyes.eyeColour === id} onclick={() => oneyes({ eyeColour: id })}>
+						<span class="chip" style:background={swatch(id as Exclude<EyeColourId, "level" | "custom">)}></span>
+						{EYE_COLOUR_LABELS[id]}
+					</button>
+				{/each}
+				<label class="chipbtn" class:on={eyes.eyeColour === "custom"}>
+					<input type="color" aria-label="Custom eye colour" value={customValue.toLowerCase()} oninput={(e) => oneyes({ eyeColour: "custom", customColour: customColourOf(e.currentTarget.value) })} />
+					Custom
+				</label>
+			</div>
+			<p class="note">Listening, thinking, error and the other state colours stay as they are; this sets the resting colour.</p>
+		</div>
+		{@render styles("Mustache", MUSTACHE_IDS, MUSTACHE_LABELS, appearance.mustache, (mustache) => onchange({ mustache }))}
+		{#if appearance.mustache !== "none"}
+			{@render colours("Mustache", appearance.mustacheColour, inks.mustache, (hex) => onchange({ mustacheColour: hex }), { label: "Same as hair", colour: appearance.hairColour })}
+		{/if}
+		{@render styles("Beard", BEARD_IDS, BEARD_LABELS, appearance.beard, (beard) => onchange({ beard }))}
+		{#if appearance.beard !== "none"}
+			{@render colours("Beard", appearance.beardColour, inks.beard, (hex) => onchange({ beardColour: hex }), { label: "Same as hair", colour: appearance.hairColour })}
+		{/if}
 </div>
 
 <style>
@@ -188,38 +165,8 @@
 		background: radial-gradient(ellipse 72% 72% at 50% 28%, var(--face-hi), var(--face-lo));
 		box-shadow: inset 0 0 0 1px var(--rim);
 	}
-	.tabs {
-		display: flex;
-		gap: 4px;
-		padding: 3px;
-		border-radius: 999px;
-		background: rgb(var(--ink) / 0.06);
-		justify-self: start;
-	}
-	.tabs button {
-		height: 30px;
-		padding: 0 16px;
-		border: 0;
-		border-radius: 999px;
-		background: none;
-		color: var(--muted);
-		font: inherit;
-		font-size: 12.5px;
-		font-weight: 600;
-		cursor: pointer;
-	}
-	.tabs button.on {
-		background: var(--panel-raised);
-		color: var(--text);
-		box-shadow: 0 0 0 1px var(--line-strong);
-	}
-	.panel {
-		display: grid;
-		gap: 14px;
-	}
 	.block,
-	.colour-row,
-	.soon {
+	.colour-row {
 		display: grid;
 		gap: 8px;
 	}

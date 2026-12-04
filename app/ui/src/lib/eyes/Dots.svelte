@@ -2,6 +2,7 @@
 	// The dot field behind the pill's face (dots.ts says what lights up). One small canvas, drawn
 	// only while something is playing: at idle it is cleared and no frame runs.
 	import { untrack } from "svelte";
+	import { FrameClock } from "./clock.ts";
 	import { alphaFor, baseField, BURST_MS, burstColour, burstField, DOT, type DotBurst, dotBurstFor, type DotLoop, dotLoopFor, type Field, LOOP_FADE_MS, loopField, PITCH, quiet, quietFor } from "./dots.ts";
 	import type { EyeState } from "./look.ts";
 
@@ -34,7 +35,7 @@
 		strength: number;
 	}
 	let bursts: Running[] = [];
-	let frame = 0;
+	const clock = new FrameClock();
 	let started = 0;
 	/** The loop that was playing before this one, fading out over LOOP_FADE_MS in its own colour. */
 	let fading: { kind: DotLoop; start: number; colour: string } | null = null;
@@ -70,11 +71,10 @@
 	});
 
 	function kick() {
-		if (!frame) frame = requestAnimationFrame(draw);
+		clock.request(draw);
 	}
 
 	function draw(now: number) {
-		frame = 0;
 		const el = canvas;
 		const ctx = el?.getContext("2d");
 		if (!el || !ctx) return;
@@ -175,7 +175,7 @@
 		ctx.fill();
 	}
 
-	$effect(() => () => cancelAnimationFrame(frame));
+	$effect(() => () => clock.cancel());
 </script>
 
 <canvas

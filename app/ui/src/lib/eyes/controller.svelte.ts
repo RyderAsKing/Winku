@@ -8,6 +8,7 @@
 // reduced motion. One-off reactions (noted, yawn, wipe) always play because they mark events.
 import { untrack } from "svelte";
 import type { Mood } from "../../../../../engine/src/protocol.ts";
+import { defaultMotion, type Motion, type Tune } from "./motion.ts";
 import { gazeToward } from "./gaze.ts";
 import { afterReply, type EyeState, HeartsGate, type MoodLook, moodLook } from "./look.ts";
 
@@ -29,11 +30,10 @@ interface EyeHandle {
 	centre(): { x: number; y: number; size: number } | null;
 }
 
-/** The parts of Settings > Eyes the controller reads. */
+/** What the controller is told: hidden from Settings > Eyes; effects and motion are fixed by the app (SPEC §4). */
 export interface EffectSettings {
 	effects: "lively" | "saver";
-	followPointer: boolean;
-	lookAtTyping: boolean;
+	motion: Motion;
 	hidden: boolean;
 }
 
@@ -63,6 +63,13 @@ const MICRO = ["curious", "squint", "double"] as const;
 const MICRO_MS = { curious: 1300, squint: 900 };
 /** How long the eyes keep looking at the caret, in ms. */
 const CARET_GLANCE_MS = 2500;
+/** Idle blink or glance every 5-12 s, a micro-emotion every 45-75 s (÷ the motion's frequency). */
+const IDLE_MIN_MS = 5000;
+const IDLE_SPAN_MS = 7000;
+const MICRO_MIN_MS = 45_000;
+const MICRO_SPAN_MS = 30_000;
+/** Share of idle moves that are blinks when both blink and glance are on. */
+const BLINK_SHARE = 0.75;
 
 export class EyeController {
 	activity: Activity = $state("idle");
@@ -76,8 +83,9 @@ export class EyeController {
 	#effects: "lively" | "saver" = $state("lively");
 	#hidden = $state(false);
 	#fullscreen = $state(false);
-	#followPointer = $state(true);
-	#lookAtTyping = true;
+	#motion: Motion = $state(defaultMotion());
+	/** Size multiplier for the micro-emotion face on screen now; 1 for every other look. */
+	microScale = $state(1);
 
 	readonly state: EyeState = $derived(this.sleeping ? "sleeping" : (this.transient ?? this.activity));
 	/** Continuous loops allowed right now. */
@@ -92,7 +100,7 @@ export class EyeController {
 	 */
 	readonly follows: boolean = $derived(
 		this.lively &&
-			this.#followPointer &&
+			this.#motion.pointer.on &&
 			!this.sleeping &&
 			!this.reduceMotion &&
 			!this.dragging &&
@@ -110,6 +118,7 @@ export class EyeController {
 	#microTimer: ReturnType<typeof setTimeout> | undefined;
 	#gazeTimer: ReturnType<typeof setTimeout> | undefined;
 	#errorTimer: ReturnType<typeof setTimeout> | undefined;
+	#microResetTimer: ReturnType<typeof setTimeout> | undefined;
 	readonly #hearts = new HeartsGate();
 	#tickles: number[] = [];
 
@@ -148,16 +157,21 @@ export class EyeController {
 		this.#scheduleIdle();
 	}
 
-	/** Applies Settings > Eyes. */
+	/** The tuning in force, for the eyes to scale their own gestures. */
+	get motion(): Motion {
+		return this.#motion;
+	}
+
+	/** Applies Settings > Eyes and the motion tuning. */
 	configure(fx: EffectSettings) {
 		// A command, not a reading: callers may run it inside effects, and it reads and writes the
 		// eyes' own state, so none of that may subscribe the caller.
 		untrack(() => {
 			this.#effects = fx.effects;
 			this.#hidden = fx.hidden;
-			this.#followPointer = fx.followPointer;
-			this.#lookAtTyping = fx.lookAtTyping;
-			if (!this.lively || !fx.lookAtTyping) this.#resetGaze();
+			this.#motion = fx.motion;
+			if (!this.lively || !fx.motion.caret.on) this.#resetGaze();
+			if (!fx.motion.micro.on) this.#clearMicro();
 			this.#rearm();
 		});
 	}
@@ -171,8 +185,8 @@ export class EyeController {
 
 	/** The text caret of the app being typed in: a brief glance at it. */
 	caretAt(at: Point) {
-		if (!this.lively || !this.#lookAtTyping || !this.awake) return;
-		this.#aim(at, CARET_GLANCE_MS);
+		if (!this.lively || !this.#motion.caret.on || !this.awake) return;
+		this.#aim(at, CARET_GLANCE_MS / this.#motion.caret.speed);
 	}
 
 	setActivity(activity: Activity) {
@@ -298,36 +312,59 @@ export class EyeController {
 		return !this.sleeping && !this.reduceMotion && (this.lively || this.barVisible);
 	}
 
+	/** Which idle move comes next, if any is switched on. */
+	#nextIdle(): "blink" | "glance" | null {
+		const { blink, glance } = this.#motion;
+		if (blink.on && glance.on) return Math.random() < BLINK_SHARE ? "blink" : "glance";
+		return blink.on ? "blink" : glance.on ? "glance" : null;
+	}
+
 	/** Occasional blink or glance while idle. One-off timers, no loops; stops when not allowed. */
 	#scheduleIdle() {
 		clearTimeout(this.#idleTimer);
 		if (!this.#idleAllowed) return;
+		const kind = this.#nextIdle();
+		if (!kind) return;
+		const tune: Tune = this.#motion[kind];
 		this.#idleTimer = setTimeout(
 			() => {
 				if (this.#idleAllowed && this.state === "idle") {
-					if (Math.random() < 0.75) this.#handle?.blink();
+					if (kind === "blink") this.#handle?.blink();
 					else this.#handle?.glance();
 				}
 				this.#scheduleIdle();
 			},
-			5000 + Math.random() * 7000,
+			(IDLE_MIN_MS + Math.random() * IDLE_SPAN_MS) / tune.frequency,
 		);
+	}
+
+	#clearMicro() {
+		clearTimeout(this.#microResetTimer);
+		this.microScale = 1;
+	}
+
+	/** One small face now: a curious tilt, a squint or a double blink. */
+	playMicro(pick: (typeof MICRO)[number] = MICRO[Math.floor(Math.random() * MICRO.length)] ?? "double") {
+		if (pick === "double") {
+			this.#handle?.doubleBlink();
+			return;
+		}
+		this.microScale = this.#motion.micro.intensity;
+		this.#flash(pick, MICRO_MS[pick]);
+		clearTimeout(this.#microResetTimer);
+		this.#microResetTimer = setTimeout(() => (this.microScale = 1), MICRO_MS[pick] + 400);
 	}
 
 	/** Lively: about once a minute a small face. */
 	#scheduleMicro() {
 		clearTimeout(this.#microTimer);
-		if (!this.lively || this.sleeping || this.reduceMotion) return;
+		if (!this.lively || this.sleeping || this.reduceMotion || !this.#motion.micro.on) return;
 		this.#microTimer = setTimeout(
 			() => {
-				if (this.lively && !this.sleeping && !this.reduceMotion && this.state === "idle") {
-					const pick = MICRO[Math.floor(Math.random() * MICRO.length)] ?? "double";
-					if (pick === "double") this.#handle?.doubleBlink();
-					else this.#flash(pick, MICRO_MS[pick]);
-				}
+				if (this.lively && !this.sleeping && !this.reduceMotion && this.state === "idle") this.playMicro();
 				this.#scheduleMicro();
 			},
-			45_000 + Math.random() * 30_000,
+			(MICRO_MIN_MS + Math.random() * MICRO_SPAN_MS) / this.#motion.micro.frequency,
 		);
 	}
 }

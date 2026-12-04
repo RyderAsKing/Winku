@@ -9,6 +9,7 @@ import type {
 } from "../../../../engine/src/protocol.ts";
 import { pathsText, toAttachment } from "../lib/dropimage.ts";
 import { EyeController } from "../lib/eyes/controller.svelte.ts";
+import { defaultMotion } from "../lib/eyes/motion.ts";
 import { applyAppearance } from "../lib/appearance.svelte.ts";
 import { restingTint } from "../lib/appearance.ts";
 import { lidFor, saysThanks } from "../lib/eyes/look.ts";
@@ -108,6 +109,9 @@ interface ReadyInfo {
 const UNDO_MS = 5000;
 /** How long the words stay in the message box after a spoken message is sent. */
 const DICTATION_LINGER_MS = 700;
+
+/** The eyes' motion tuning: fixed, not a setting. */
+const MOTION = defaultMotion();
 
 export class MainState {
 	readonly eyes = new EyeController();
@@ -556,7 +560,7 @@ export class MainState {
 
 	#applyEyeEffects(settings: Settings) {
 		// Always lively (SPEC §4): no switches; the OS "reduce motion" setting and hiding still apply.
-		this.eyes.configure({ effects: "lively", followPointer: true, lookAtTyping: true, hidden: settings.eyes.hidden });
+		this.eyes.configure({ effects: "lively", motion: MOTION, hidden: settings.eyes.hidden });
 	}
 
 	#onSettings(settings: Settings) {

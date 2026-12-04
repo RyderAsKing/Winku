@@ -1,6 +1,6 @@
 # Your data
 
-There is no account and no telemetry. Winku talks only to the model provider you choose and, if you add a key, Brave Search.
+There is no account and no telemetry. Winku talks only to the model provider you choose and the web search you choose: your own SearXNG (on this PC or your network), or, if you add a key, Brave Search, Tavily, Exa or Serper.
 
 - **Where it lives.** Everything is in `%APPDATA%\winku` on Windows, `~/.local/share/winku` on Linux and `~/Library/Application Support/winku` on macOS: settings, conversations and history, memory, voice profiles and downloaded speech and search models.
 - **API keys** are kept in Windows Credential Manager, on Linux in the Secret Service (GNOME Keyring or KWallet), and on macOS in the login Keychain, never in a file.

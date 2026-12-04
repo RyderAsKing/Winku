@@ -1,22 +1,24 @@
 // The eyes follow the pointer, and a quick rub back and forth over them tickles (SPEC §4).
 // Pure, so the feel can be tuned and tested without a window.
 
-/** The furthest the eyes turn toward the pointer, in eye-size units. */
-export const GAZE_REACH = 0.2;
-/** Beyond this many eye sizes away the eyes turn all the way; nearer, they turn less. */
-const GAZE_FULL_AT = 9;
+/** The furthest the eyes turn toward the pointer, [x, y], in eye-size units. Less up and down, as the pill is wider than it is tall. */
+export const GAZE_MAX: readonly [number, number] = [0.2, 0.12];
+/** At this many eye sizes away the eyes turn about 76% of the way; further, they ease toward all of it. */
+export const GAZE_REACH = 7.5;
+/** After the pointer has been still this long, the eyes drift back to the middle. */
+export const GAZE_REST_MS = 4000;
 
 /**
- * Where the eyes look for a pointer `dx`, `dy` px from their centre, in eye-size units. A
- * pointer right on the eyes keeps them centred; vertical movement is smaller, as the
- * pill is wider than it is tall.
+ * Where the eyes look for a pointer `dx`, `dy` px from their centre, in eye-size units. The turn
+ * grows smoothly with distance (tanh), with no point where it suddenly stops, and never leaves
+ * `GAZE_MAX`. A pointer right on the eyes keeps them centred.
  */
 export function gazeToward(dx: number, dy: number, eyeSize: number): [number, number] {
 	const dist = Math.hypot(dx, dy);
-	if (!(dist > 0.5) || !(eyeSize > 0)) return [0, 0];
-	const reach = GAZE_REACH * Math.min(1, dist / (eyeSize * GAZE_FULL_AT));
+	if (!(dist >= 2) || !Number.isFinite(dist) || !(eyeSize > 0)) return [0, 0];
+	const ease = Math.tanh(dist / (eyeSize * GAZE_REACH));
 	const r = (n: number) => Math.round(n * 1000) / 1000 || 0;
-	return [r((dx / dist) * reach), r((dy / dist) * reach * 0.65)];
+	return [r((dx / dist) * ease * GAZE_MAX[0]), r((dy / dist) * ease * GAZE_MAX[1])];
 }
 
 /** How recent a movement still counts toward a tickle. */
@@ -100,9 +102,6 @@ export class TickleDetector {
 		return false;
 	}
 }
-
-/** The most the pointer follow turns the eyes, [x, y], in eye-size units (`gazeToward`'s reach). */
-export const GAZE_MAX: readonly [number, number] = [GAZE_REACH, GAZE_REACH * 0.65];
 
 const round = (n: number) => Math.round(n * 1000) / 1000 || 0;
 

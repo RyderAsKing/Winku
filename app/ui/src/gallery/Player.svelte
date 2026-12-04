@@ -8,7 +8,7 @@
 	import Dots from "../lib/eyes/Dots.svelte";
 	import Eyes from "../lib/eyes/Eyes.svelte";
 	import { lookFor, MOOD_LOOKS, TINTS } from "../lib/eyes/look.ts";
-	import { defaultMotion } from "../lib/settings.ts";
+	import { defaultMotion } from "../lib/eyes/motion.ts";
 
 	const W = 300;
 	const H = 150;

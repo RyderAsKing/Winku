@@ -22,7 +22,7 @@ import { lookAtScreenTool } from "./screen.ts";
 import type { ShellChoice } from "./shell.ts";
 import { showTool } from "./show.ts";
 import { taskTools } from "./tasks.ts";
-import { defaultWebDeps, type WebDeps, webFetchTool, webSearchTool } from "./web.ts";
+import { defaultWebDeps, type SearchSetup, searchReady, type WebDeps, webFetchTool, webSearchTool } from "./web.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: pi's tool definitions differ in params and details
 export type AnyTool = ToolDefinition<any, any, any>;
@@ -46,7 +46,7 @@ export interface AgentToolDeps {
 	/** The active reply's prompt was dictated. */
 	spoken: () => boolean;
 	supportsImages: () => boolean;
-	searchKey: () => string | undefined;
+	search: () => SearchSetup | undefined;
 	web?: WebDeps;
 	launch?: Launcher;
 	platform?: NodeJS.Platform;
@@ -56,7 +56,7 @@ export interface AgentToolDeps {
 
 const PERMISSION_TIMEOUT_MS = 30 * 60_000;
 
-/** Every agent tool; web_search is included but only active while a search key is set (activeToolNames). */
+/** Every agent tool; web_search is included but only active while the search provider is ready (activeToolNames). */
 export function agentTools(deps: AgentToolDeps): AnyTool[] {
 	const { home, shells } = deps;
 	const shellOptions = { exposeSessionEnvironment: false };
@@ -80,7 +80,7 @@ export function agentTools(deps: AgentToolDeps): AnyTool[] {
 	tools.push(
 		openTool(home, deps.launch ?? launchDetached, deps.platform),
 		webFetchTool(deps.web ?? defaultWebDeps),
-		webSearchTool(deps.searchKey, deps.web ?? defaultWebDeps),
+		webSearchTool(deps.search, deps.web ?? defaultWebDeps),
 		lookAtScreenTool(deps.requests, deps.supportsImages, desktop?.glance),
 		...(clipboardTools(deps.requests, deps.supportsImages) as AnyTool[]),
 		...(taskTools({ requests: deps.requests, scheduledRun: deps.scheduledRun, spoken: deps.spoken, shells, ...(deps.platform ? { platform: deps.platform } : {}) }) as AnyTool[]),
@@ -115,7 +115,8 @@ function inHome(tool: AnyTool, home: string): AnyTool {
 	};
 }
 
-/** Names to activate: all of them, minus web_search without a key. */
-export function activeToolNames(tools: AnyTool[], hasSearchKey: boolean): string[] {
-	return tools.map((t) => t.name).filter((name) => hasSearchKey || name !== "web_search");
+/** Names to activate: all of them, minus web_search while the chosen provider isn't ready. */
+export function activeToolNames(tools: AnyTool[], search: SearchSetup | undefined): string[] {
+	const ready = searchReady(search);
+	return tools.map((t) => t.name).filter((name) => ready || name !== "web_search");
 }

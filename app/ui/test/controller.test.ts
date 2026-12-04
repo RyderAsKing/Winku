@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { defaultMotion, type Motion, type MotionName, type Tune } from "../src/lib/settings.ts";
+import { defaultMotion, type Motion, type MotionName, type Tune } from "../src/lib/eyes/motion.ts";
 
 // The controller reads matchMedia at construction.
 (globalThis as unknown as { window: unknown }).window = {

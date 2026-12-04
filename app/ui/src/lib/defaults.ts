@@ -1,6 +1,7 @@
 // Default settings for the browser mock and "Reset to default" in Settings. The shell
 // (settings.rs) owns the real defaults; a Rust test checks the default actions match.
-import { defaultMotion, type Settings } from "./settings.ts";
+import { defaultAppearance } from "./appearance.ts";
+import type { Settings } from "./settings.ts";
 
 export function defaultSettings(): Settings {
 	return {
@@ -62,8 +63,10 @@ export function defaultSettings(): Settings {
 			bring: "Ctrl+Alt+B",
 		},
 		leaderKey: null,
-		eyes: { hidden: false, size: "small", positions: {}, effects: "lively", motion: defaultMotion(), fps: 30, wakeOnHover: true, wakeDistance: 48 },
+		eyes: { hidden: false, size: "small", positions: {}, theme: "midnight", eyeColour: "level", customColour: "#5EF6F0", autoCollapse: true, collapseSeconds: 30 },
+		appearance: defaultAppearance(),
 		voice: { stt: "moonshine-base", tts: "supertonic", ttsVoice: 5, ttsSteps: 8, ttsSpeed: 1.05, osVoice: null, inputDevice: null, outputDevice: null, reply: "mirror", say: "enough", listeningPaused: false },
+		search: { provider: "off", searxngUrl: "http://localhost:8080" },
 		memory: { recall: true, tidy: true },
 		updates: "auto",
 		launchAtLogin: true,

@@ -15,7 +15,8 @@ The eyes show what Winku is doing. They turn teal while you talk, amber while th
 - **Quiet.** The eyes never start a conversation. They only speak up for an error or a scheduled task you asked for.
 
 - **More moods.** Besides happy, hearts, sad, surprised and pondering, the model can show curious, confused, proud, excited, annoyed, embarrassed, bored and a wink, by ending a reply with the matching hidden mood tag. The everyday feelings are there too: angry, scared, disgusted, sorry, grateful, calm, laughing, amazed, determined, nervous, sympathetic, disappointed, frustrated, dizzy and sleepy. After a really hard mouse shake the relieved look sweats, and the drop gets wiped away.
-- **Lively or Battery saver.** In Settings > Eyes, *Effects* picks how alive the resting eyes are. **Lively** (the default) blinks and glances even while the bar is hidden, now and then makes a small face (a curious tilt, a tiny squint, a double blink), follows your pointer, and glances at the text box when you type in another app (Windows). **Battery saver** keeps the eyes still while the bar is hidden, the way they were originally, for the lowest idle CPU. Either way the eyes stay still while asleep, hidden, under a fullscreen app, or when the OS asks for reduced motion. Two switches, *Follow the pointer* and *Look at the text box when typing*, turn the two gaze effects off on their own.
+- **Alive at rest.** With the bar hidden the eyes still blink or glance now and then, make a small face about once a minute, follow the pointer, and on Windows glance at the text box you type in. There is no switch for it; the OS "reduce motion" setting keeps them still.
+- **Appearance.** For a cuter pet, Settings > Appearance dresses the pill up. Its Hair page has head hair (a tuft, bangs, a bun, curls, spikes, a swept quiff, side bangs, a bob, long straight hair, long waves, a ponytail or pigtails), a mustache (classic, handlebar, pencil or walrus) and a beard (stubble, goatee, chinstrap or full); its Eyes page has the eye colour, eyelashes (feminine or masculine) and eyebrows (soft, natural, thick or arched); its Face page keeps room for the face's shape, nose and mouth, which come later. Every part is off by default and has its own colour; the mustache and beard follow the hair colour unless given their own. The lashes close with every blink; the eyebrows follow each eye's slant, tilt and lid level without squashing during blinks; the hair sits on top of the pill and may rise well above it, bangs fall to just above the brows, and the long styles frame the pill, falling down its sides and past its bottom; the mustache sits under the eyes and the beard hugs the pill's lower curve. None adds any animation of its own.
 
 You can make them Small, Medium or Large, or hide them, in Settings > Eyes.
 
@@ -67,11 +68,11 @@ A new activity clears any mood, so activity beats moods in practice. A look flas
 | Cleared | fresh start | clear the context, or a new thread | wipe blink, then 1.6 s | any → idle |
 | Noted | saved to memory | `memory_save` | one small blink | — |
 | Surprised, then happy | off to the pointer, and there | Bring Winku here | for the trip, then 1.1 s | idle → idle |
-| Embarrassed (blush) | being picked up | dragging the pill (Blush when held) | while held | idle → idle |
+| Embarrassed (blush) | being picked up | dragging the pill | while held | idle → idle |
 | Sleepy (with a yawn) | tired | late at night (23:00–05:00) or 3 h into a session, now and then (at most every 20 min), in place of a micro-face; stacks on the context lids | 2.8 s | idle → idle |
-| Sleeping | asleep | idle 10 min, when Sleep when idle is on | until woken | idle → surprised blink |
+| Sleeping | asleep | idle 10 min | until woken | idle → surprised blink |
 | Surprised blink | waking up | any touch while asleep | 0.6 s | sleeping → idle |
-| Curious, squint, double blink | idle micro-faces (Lively) | about once a minute | about 1 s | idle → idle |
+| Curious, squint, double blink | idle micro-faces | about once a minute | about 1 s | idle → idle |
 | Hover | you rest the pointer on the pill | hover for 0.25 s | while it rests there | idle → idle |
 | Lids lower | context is filling up | context past 20% | while it lasts, under every look | — |
 
@@ -89,4 +90,4 @@ Both eyes are always the same size and move together, like a head being jostled.
 | Relieved | phew | a puff from a medium build-up (peak 0.35–0.7) | 1 s | reeling → idle |
 | (nothing) | a small build-up just drains | peak under 0.35 | — | rattled → idle |
 
-All of it follows the Confusion switch and shows only in Lively. Battery saver and reduced motion never build pressure, and with reduced motion every stage is a still frame.
+There is no switch for it. Reduced motion never builds pressure.

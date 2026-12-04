@@ -118,3 +118,47 @@ describe("dot field", () => {
 		expect(ratio).toBeGreaterThanOrEqual(4.5);
 	});
 });
+
+describe("pressure dots", () => {
+	const f: Field = { length: 200, half: 28, level: 0, strength: 1, eyes: 50 };
+	test("the puff is a burst that dies by its end and rises above the eyes", () => {
+		expect(dotBurstFor("relieved")).toBe("puff");
+		expect(BURST_MS.puff).toBeGreaterThan(0);
+		let above = 0;
+		let below = 0;
+		for (let ax = -20; ax <= 20; ax += 5) {
+			for (let ay = -40; ay <= 40; ay += 5) {
+				expect(burstField("puff", ax, ay, 1, f)).toBe(0);
+				const b = burstField("puff", ax, ay, 0.5, f);
+				expect(b).toBeGreaterThanOrEqual(0);
+				expect(b).toBeLessThanOrEqual(1);
+				if (ay < 0) above += b;
+				else below += b;
+			}
+		}
+		expect(above).toBeGreaterThan(below);
+	});
+	test("steam rises above the eyes, only within the pill, brighter with more pressure", () => {
+		const sum = (strength: number, t: number) => {
+			let s = 0;
+			for (let ax = -48; ax <= 48; ax += 5) {
+				for (let ay = -28; ay <= 28; ay += 5) {
+					const b = loopField("steam", ax, ay, t, { ...f, strength });
+					expect(b).toBeGreaterThanOrEqual(0);
+					expect(b).toBeLessThanOrEqual(1);
+					if (ay > 0) expect(b).toBe(0);
+					s += b;
+				}
+			}
+			return s;
+		};
+		let low = 0;
+		let high = 0;
+		for (let t = 0; t < 4; t += 0.5) {
+			low += sum(0.1, t);
+			high += sum(1, t);
+		}
+		expect(high).toBeGreaterThan(low);
+		expect(loopField("steam", 200, -10, 1, f)).toBe(0);
+	});
+});

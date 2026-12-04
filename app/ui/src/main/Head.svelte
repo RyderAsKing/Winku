@@ -71,11 +71,11 @@
 		});
 	});
 
-	// The eyes follow the pointer across the screen while they are awake and at rest (SPEC §4).
-	// The shell reports the pointer only while asked to.
+	// The eyes follow the pointer across the screen while they are awake and at rest, and feel it
+	// being shaken for Confusion (SPEC §4). The shell reports the pointer only while asked to.
 	let eyesButton: HTMLButtonElement | undefined = $state();
 	$effect(() => {
-		const on = app.eyes.follows;
+		const on = app.eyes.wantsPointer;
 		void shell.gazeFollow(on).catch(() => {});
 		if (!on) app.pointer = null;
 	});
@@ -249,6 +249,7 @@
 		reduceMotion={app.eyes.reduceMotion}
 		still={app.eyes.hoverStill}
 		hoverStrength={app.eyes.motion.hover.intensity}
+		pressure={app.eyes.pressure}
 		level={app.talkLevel}
 	/>
 	<button
@@ -289,6 +290,7 @@
 			microScale={app.eyes.microScale}
 			hoverStill={app.eyes.hoverStill}
 			onsaccade={(from, to) => app.eyes.saccaded(from, to)}
+			pressure={app.eyes.pressure}
 		/>
 		{#if (app.updateReady || waiting > 0) && !open}
 			<span class="badges">

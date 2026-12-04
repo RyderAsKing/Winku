@@ -63,8 +63,8 @@ export interface Field {
 	eyes?: number;
 }
 
-export type DotLoop = "listening" | "thinking" | "speaking" | "drawing";
-export type DotBurst = "happy" | "hearts" | "surprised" | "sad" | "error" | "cleared" | "level" | "calm" | "hover";
+export type DotLoop = "listening" | "thinking" | "speaking" | "drawing" | "steam";
+export type DotBurst = "happy" | "hearts" | "surprised" | "sad" | "error" | "cleared" | "level" | "calm" | "hover" | "puff";
 
 export function dotLoopFor(state: EyeState): DotLoop | null {
 	return state === "listening" || state === "thinking" || state === "speaking" || state === "drawing" ? state : null;
@@ -81,6 +81,8 @@ export function dotBurstFor(state: EyeState): DotBurst | null {
 		case "cleared":
 		case "hover":
 			return state;
+		case "relieved":
+			return "puff";
 		default:
 			return null;
 	}
@@ -96,6 +98,7 @@ export const BURST_MS: Record<DotBurst, number> = {
 	level: 760,
 	calm: 900,
 	hover: 1000,
+	puff: 600,
 };
 
 /** A burst's own colour, or null for the eyes' colour. */
@@ -168,6 +171,17 @@ export function loopField(kind: DotLoop, ax: number, ay: number, t: number, f: F
 			// A quiet column is dark, not a dot on the centre line.
 			return reach >= PITCH / 2 && Math.abs(ay) <= reach ? clamp(0.75 * falloff(ax, f) ** 1.6) : 0;
 		}
+		// Under pressure: steam-like streams of dots rise from above the eyes, more of them as the
+		// pressure (`strength`) climbs.
+		case "steam": {
+			const col = Math.round(ax / PITCH);
+			if (ay > -3 || Math.abs(ax) > (f.eyes ?? f.half) || hash(col, 11) > 0.25 + 0.5 * f.strength) return 0;
+			const speed = 16 + 24 * hash(col, 5);
+			const phase = (t * speed / (f.half * 1.9) + hash(col, 2)) % 1;
+			const head = -6 - phase * f.half * 1.9;
+			const tail = ay - head;
+			return tail >= 0 && tail < 16 ? clamp((1 - tail / 16) * (1 - phase * 0.7) * 0.9 * (0.4 + 0.6 * f.strength)) : 0;
+		}
 		// Drawing a visual: bars of dots rise from the bottom one after another along the bar, like
 		// a chart being plotted, hold a moment, then fade, every 3 s.
 		case "drawing": {
@@ -202,6 +216,11 @@ export function burstField(kind: DotBurst, ax: number, ay: number, p: number, f:
 		// Two rings, in pink.
 		case "hearts":
 			return clamp(Math.max(ring(d, p * reach * 0.75, 7), ring(d, Math.max(0, p - 0.22) * reach * 0.75, 6)) * fade * 1.1);
+		// Letting off the pressure: a quick burst of dots straight up from the eyes.
+		case "puff": {
+			const head = -(6 + p * f.half * 1.6);
+			return clamp(Math.exp(-((ax / 14) ** 2)) * Math.exp(-(((ay - head) / 9) ** 2)) * (1 - p) * 1.3 * grain(ax, ay));
+		}
 		// A pointer resting on the pill: one soft ring, fainter than the happy one.
 		case "hover":
 			return clamp(ring(d, p * reach * 0.55, 8) * fade * 0.5 * f.strength);

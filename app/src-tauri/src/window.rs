@@ -953,6 +953,8 @@ pub fn start_drag(app: &AppHandle) -> Result<(), String> {
     // caught up, so it vanished and popped back. The rest of the stage is transparent, and the
     // button is held, so nothing else can be clicked meanwhile.
     crate::platform::set_window_region(hwnd, &[]);
+    // The eyes blush while they are held (the Held motion).
+    emit_held(app, true);
     // A running bring glide sees `dragging` and stops; the drag decides where the pill rests.
     state.view().brought = None;
     // The pill sits in one corner of the window. Track that corner, so the pill stays under the
@@ -1038,12 +1040,14 @@ pub fn start_drag(app: &AppHandle) -> Result<(), String> {
                 .state::<WindowState>()
                 .dragging
                 .store(false, Ordering::SeqCst);
+            emit_held(&handle, false);
             settle_pill(&handle);
             reclip(&handle);
         };
         if app.run_on_main_thread(finish).is_err() {
             state.dragging.store(false, Ordering::SeqCst);
             reclip(&app);
+            emit_held(&app, false);
         }
     });
     Ok(())
@@ -1141,6 +1145,14 @@ fn settle_pill(app: &AppHandle) {
     save_position(app, &all, anchor);
     // On another monitor now, a fullscreen app may hide it, or stop hiding it.
     crate::fullscreen::refresh(app);
+}
+
+fn emit_held(app: &AppHandle, active: bool) {
+    let _ = app.emit_to(
+        MAIN,
+        "ui",
+        serde_json::json!({ "kind": "held", "active": active }),
+    );
 }
 
 fn emit_bring(app: &AppHandle, payload: serde_json::Value) {

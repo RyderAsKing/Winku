@@ -65,6 +65,8 @@
 		{ state: "squint", label: "Squint (idle micro-emotion)" },
 		{ state: "error", label: "Error" },
 		{ state: "cleared", label: "Cleared" },
+		{ state: "strained", label: "Strained (shaking the mouse)" },
+		{ state: "relieved", label: "Relieved (after the puff)" },
 		{ state: "sleeping", label: "Sleeping" },
 		{ state: "drawing", label: "Drawing" },
 	];

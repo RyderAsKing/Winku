@@ -603,6 +603,7 @@ export class MainState {
 				break;
 			case "gaze":
 				this.pointer = { x: event.x, y: event.y };
+				this.eyes.pointerAt(this.pointer);
 				break;
 			case "clear":
 				void this.clear();
@@ -752,6 +753,9 @@ export class MainState {
 				break;
 			case "fullscreen":
 				this.eyes.setFullscreen(event.active);
+				break;
+			case "held":
+				this.eyes.setHeld(event.active);
 				break;
 			case "hotkey_hint":
 				this.hotkeyHints = event.show;

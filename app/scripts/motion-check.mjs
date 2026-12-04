@@ -5,6 +5,7 @@
 //   - while a reply streams the speaking bounce runs, and it stops once the bar is hidden;
 //   - with "reduce motion" nothing loops, even while speaking;
 //   - resting the pointer on the pill shows the hover look, and leaving it leaves nothing running;
+//   - shaking the pointer strains the eyes in Lively and leaves nothing running once it is over (nothing at all with reduced motion);
 //   - no script draws frames at rest (the dot field behind the face stops when nothing plays).
 // Starts its own Vite server unless BASE_URL is set.
 //
@@ -129,6 +130,25 @@ try {
 		if (lively) expect(`leaving the hover leaves no endless loop${tag}`, !anims.some((a) => a.endless), anims);
 		else expect(`leaving the hover leaves no animation${tag}`, anims.length === 0, anims);
 		expect(`leaving the hover draws no frames${tag}`, (await frames(page)) === 0, null);
+
+		// Confusion: shaking the pointer (shell events) builds pressure in Lively, and once it stops
+		// and calms nothing keeps running. Reduced motion ignores the shake.
+		for (let i = 0; i < 30; i++) {
+			await page.evaluate((x) => window.__mockEmit?.("ui", { kind: "gaze", x, y: 300 }), i % 2 ? 900 : 200);
+			await page.waitForTimeout(50);
+		}
+		if (lively) {
+			expect(`shaking strains the eyes${tag}`, (await label()) === "Winku is strained", await label());
+			expect(`the strain wobbles while it lasts${tag}`, (await running(page)).some((a) => a.endless), null);
+			await page.waitForFunction(() => !/strained|relieved/.test(document.querySelector(".eyes[role=img]")?.getAttribute("aria-label") ?? ""), null, { timeout: 20000 });
+			await page.waitForTimeout(1500);
+			expect(`after the puff no endless loop is left${tag}`, !(await running(page)).some((a) => a.endless), await running(page));
+			expect(`after the puff no frames are drawn${tag}`, (await frames(page)) === 0, null);
+		} else {
+			expect(`shaking does nothing${tag}`, !/strained|relieved/.test(await label()), await label());
+			anims = await running(page);
+			expect(`shaking starts no animation${tag}`, anims.length === 0, anims);
+		}
 
 		await pill.click();
 		await page.getByRole("textbox", { name: "Message" }).waitFor();

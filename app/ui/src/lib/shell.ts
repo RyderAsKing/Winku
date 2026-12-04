@@ -61,6 +61,8 @@ export type UiEvent =
 	| { kind: "hotkey_hint"; show: boolean }
 	/** A fullscreen app took focus (true) or gave it back (false); the pill is hidden meanwhile. */
 	| { kind: "fullscreen"; active: boolean }
+	/** The pill is being dragged with the mouse (true), or was dropped (false). */
+	| { kind: "held"; active: boolean }
 	/** The shell sent a scheduled task's run as a prompt with this id (#43). */
 	| { kind: "scheduled_started"; id: string; name: string; taskKind: TaskKind; speak?: "brief" | "enough" | "full" }
 	/** Settings window: show this section (open_window with a section, while already open). */

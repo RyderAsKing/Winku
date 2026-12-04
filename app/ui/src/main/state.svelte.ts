@@ -30,7 +30,7 @@ import {
 import { shouldSpeak, speakable } from "../lib/speech.ts";
 import type { Layout } from "../lib/shell.ts";
 import { isWebLink, type KeyPress, placeVisual, replaceInTranscript, type ReplyVisual, type VisualHandlers, winkuKey } from "./visuals.ts";
-import { bubbleLinger, DEFAULT_LAYOUT, IDLE_CLOSE_MS, type Dims, type Drawn, dimsFor, STRIP, shapesFor, sideFor, stageSize, stripFor } from "./stage.ts";
+import { AUTO_FOLD_MS, bubbleLinger, collapseAfter, DEFAULT_LAYOUT, mayCollapse, type Dims, type Drawn, dimsFor, STRIP, shapesFor, sideFor, stageSize, stripFor } from "./stage.ts";
 
 export interface LiveTool {
 	toolCallId: string;
@@ -114,6 +114,8 @@ export class MainState {
 	settings: Settings | null = $state(null);
 	hasKey = $state(false);
 	mode: WindowMode = $state("pill");
+	/** An auto-collapse fold is playing: slower close, and the eyes settle. */
+	folding = $state(false);
 	ready: ReadyInfo | null = $state(null);
 	contextPercent: number | null = $state(null);
 	reply: Reply | null = $state(null);
@@ -199,6 +201,7 @@ export class MainState {
 	#bubbleTimer: ReturnType<typeof setTimeout> | undefined;
 	#bubbleHeld = false;
 	#idleTimer: ReturnType<typeof setTimeout> | undefined;
+	#foldTimer: ReturnType<typeof setTimeout> | undefined;
 	#dictationTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Last draft state told to the shell: due tasks wait while the message box has text. */
 	#draft = false;
@@ -237,6 +240,8 @@ export class MainState {
 
 	async summon() {
 		this.eyes.touch();
+		clearTimeout(this.#foldTimer);
+		this.folding = false;
 		if (this.mode === "pill") await this.#setMode("bar");
 		this.focusTick += 1;
 	}
@@ -276,16 +281,32 @@ export class MainState {
 		this.#armIdle();
 	}
 
-	/** The open bar folds to the pill after IDLE_CLOSE_MS with nothing happening. A reply,
-	 * speech, talking, the Connect form or the pointer on the bubble holds it open. */
+	/** Auto-collapse (SPEC §3): the open bar folds to the pill after the set minutes with nothing
+	 * happening. A reply, speech, talking, the Connect form, the pointer on the bubble or unsent
+	 * text holds it open, and the countdown starts over. */
 	#armIdle() {
 		clearTimeout(this.#idleTimer);
-		if (this.mode === "pill") return;
+		const after = collapseAfter(this.settings?.eyes);
+		if (this.mode === "pill" || after === null) return;
 		this.#idleTimer = setTimeout(() => {
 			if (this.mode === "pill") return;
-			if (this.busy || this.speaking || this.listening || this.needsConnect || this.#bubbleHeld) return this.#armIdle();
-			void this.#fold();
-		}, IDLE_CLOSE_MS);
+			if (!this.#mayCollapse()) return this.#armIdle();
+			void this.#autoFold();
+		}, after);
+	}
+
+	#mayCollapse(): boolean {
+		return mayCollapse({ busy: this.busy, speaking: this.speaking, listening: this.listening, needsConnect: this.needsConnect, bubbleHeld: this.#bubbleHeld, draft: this.#draft });
+	}
+
+	/** The gentle fold: `folding` slows the bar's close and has the eyes settle (Head.svelte). */
+	async #autoFold() {
+		clearTimeout(this.#foldTimer);
+		this.folding = true;
+		this.#foldTimer = setTimeout(() => {
+			this.folding = false;
+		}, AUTO_FOLD_MS + 200);
+		await this.#fold();
 	}
 
 	/** The window is the stage around the pill; tell the shell what is drawn on it. */
@@ -317,7 +338,7 @@ export class MainState {
 		this.#armIdle();
 		clearTimeout(this.#bubbleTimer);
 		if (this.mode !== "pill" || !this.bubbleOpen || this.busy || this.speaking || this.#bubbleHeld) return;
-		const linger = bubbleLinger(this.reply?.text ?? "", { visual: this.holdsVisual });
+		const linger = bubbleLinger(this.reply?.text ?? "", { visual: this.holdsVisual }) ?? collapseAfter(this.settings?.eyes);
 		if (linger === null) return;
 		this.#bubbleTimer = setTimeout(() => {
 			this.bubbleOpen = false;
@@ -533,6 +554,7 @@ export class MainState {
 	#onSettings(settings: Settings) {
 		this.settings = settings;
 		applyAppearance(settings);
+		this.#armIdle();
 		void shell.secretPresent().then((has) => {
 			this.hasKey = has;
 		});

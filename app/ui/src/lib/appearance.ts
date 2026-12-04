@@ -6,7 +6,7 @@ import { TINTS } from "./eyes/look.ts";
 export const THEME_IDS = ["midnight", "graphite", "snow", "ocean", "rose", "forest"] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
-export const EYE_COLOUR_IDS = ["level", "cyan", "lime", "amber", "pink", "violet", "white", "red", "custom"] as const;
+export const EYE_COLOUR_IDS = ["level", "cyan", "lime", "amber", "pink", "violet", "white", "custom"] as const;
 export type EyeColourId = (typeof EYE_COLOUR_IDS)[number];
 
 export const DEFAULT_THEME: ThemeId = "midnight";
@@ -27,19 +27,18 @@ export interface ThemeSpec {
 	accent: string;
 	onAccent: string;
 	error: string;
-	/** Rim and inner glow of the pill; "transparent" for none. */
+	/** Outline of the pill; "transparent" for none. */
 	rim: string;
-	rimGlow: string;
 }
 
 export const THEMES: Record<ThemeId, ThemeSpec> = {
 	// Today's look. Its variables are the defaults in theme.css, so none are set for it.
-	midnight: { label: "Midnight", light: false, hi: "#181b22", lo: "#07080c", panel: "#0c0e13", raised: "#151820", text: "#f4f1ea", muted: "#aaaeb9", faint: "#979daa", accent: "#5ef6f0", onAccent: "#041314", error: "#ff8b82", rim: "transparent", rimGlow: "transparent" },
-	graphite: { label: "Graphite", light: false, hi: "#2c2f36", lo: "#16181c", panel: "#1c1e23", raised: "#272a31", text: "#f3f2ef", muted: "#b9bdc6", faint: "#a6abb7", accent: "#8fe9f0", onAccent: "#041314", error: "#ff9a92", rim: "rgb(255 255 255 / 0.12)", rimGlow: "rgb(255 255 255 / 0.04)" },
-	snow: { label: "Snow", light: true, hi: "#fbfcfe", lo: "#e4e9f1", panel: "#f3f5f9", raised: "#ffffff", text: "#1a1d24", muted: "#475062", faint: "#566074", accent: "#0b6e78", onAccent: "#ffffff", error: "#b3261e", rim: "rgb(20 30 50 / 0.18)", rimGlow: "rgb(255 255 255 / 0.6)" },
-	ocean: { label: "Ocean", light: false, hi: "#17304a", lo: "#07131f", panel: "#0a1826", raised: "#12293c", text: "#eaf4fb", muted: "#a9c0d1", faint: "#95aec2", accent: "#6fd3ff", onAccent: "#04131c", error: "#ff9188", rim: "rgb(111 211 255 / 0.28)", rimGlow: "rgb(111 211 255 / 0.1)" },
-	rose: { label: "Rose", light: false, hi: "#32192a", lo: "#14090f", panel: "#1a0e15", raised: "#2a1822", text: "#fbeff3", muted: "#d0b1bd", faint: "#bd9caa", accent: "#ff9ec0", onAccent: "#1a0610", error: "#ff9a8f", rim: "rgb(255 158 192 / 0.28)", rimGlow: "rgb(255 158 192 / 0.1)" },
-	forest: { label: "Forest", light: false, hi: "#183024", lo: "#08130c", panel: "#0c1810", raised: "#162b1e", text: "#eef6ee", muted: "#b1c6b4", faint: "#9cb2a0", accent: "#8fe6a0", onAccent: "#04140a", error: "#ff9a8f", rim: "rgb(143 230 160 / 0.28)", rimGlow: "rgb(143 230 160 / 0.1)" },
+	midnight: { label: "Midnight", light: false, hi: "#181b22", lo: "#07080c", panel: "#0c0e13", raised: "#151820", text: "#f4f1ea", muted: "#aaaeb9", faint: "#979daa", accent: "#5ef6f0", onAccent: "#041314", error: "#ff8b82", rim: "transparent" },
+	graphite: { label: "Graphite", light: false, hi: "#2c2f36", lo: "#16181c", panel: "#1c1e23", raised: "#272a31", text: "#f3f2ef", muted: "#b9bdc6", faint: "#a6abb7", accent: "#8fe9f0", onAccent: "#041314", error: "#ff9a92", rim: "rgb(255 255 255 / 0.12)" },
+	snow: { label: "Snow", light: true, hi: "#fbfcfe", lo: "#e4e9f1", panel: "#f3f5f9", raised: "#ffffff", text: "#1a1d24", muted: "#475062", faint: "#566074", accent: "#0b6e78", onAccent: "#ffffff", error: "#b3261e", rim: "rgb(20 30 50 / 0.18)" },
+	ocean: { label: "Ocean", light: false, hi: "#17304a", lo: "#07131f", panel: "#0a1826", raised: "#12293c", text: "#eaf4fb", muted: "#a9c0d1", faint: "#95aec2", accent: "#6fd3ff", onAccent: "#04131c", error: "#ff9188", rim: "rgb(111 211 255 / 0.28)" },
+	rose: { label: "Rose", light: false, hi: "#32192a", lo: "#14090f", panel: "#1a0e15", raised: "#2a1822", text: "#fbeff3", muted: "#d0b1bd", faint: "#bd9caa", accent: "#ff9ec0", onAccent: "#1a0610", error: "#ff9a8f", rim: "rgb(255 158 192 / 0.28)" },
+	forest: { label: "Forest", light: false, hi: "#183024", lo: "#08130c", panel: "#0c1810", raised: "#162b1e", text: "#eef6ee", muted: "#b1c6b4", faint: "#9cb2a0", accent: "#8fe6a0", onAccent: "#04140a", error: "#ff9a8f", rim: "rgb(143 230 160 / 0.28)" },
 };
 
 export function themeOf(id: string | undefined | null): ThemeId {
@@ -72,7 +71,6 @@ function specVars(t: ThemeSpec): Record<string, string> {
 		"--code-bg": t.light ? "rgb(0 0 0 / 0.06)" : "rgb(0 0 0 / 0.32)",
 		"--menu": t.raised,
 		"--rim": t.rim,
-		"--rim-glow": t.rimGlow,
 		"--field": t.light ? "#ffffff" : t.raised,
 		"--nav": t.lo,
 		"--line": `rgb(${ink} / ${t.light ? 0.12 : 0.1})`,
@@ -109,7 +107,6 @@ export const SYSTEM_LIGHT: ThemeSpec = {
 	onAccent: "#ffffff",
 	error: "#b3261e",
 	rim: "rgb(20 30 50 / 0.16)",
-	rimGlow: "rgb(255 255 255 / 0.6)",
 };
 
 /**
@@ -303,7 +300,6 @@ export const FIXED_COLOURS = {
 	pink: "#FF8AD0",
 	violet: "#B79CFF",
 	white: "#F4F7FA",
-	red: "#FF4D5E",
 } as const;
 
 export const EYE_COLOUR_LABELS: Record<EyeColourId, string> = {
@@ -314,7 +310,6 @@ export const EYE_COLOUR_LABELS: Record<EyeColourId, string> = {
 	pink: "Pink",
 	violet: "Violet",
 	white: "White",
-	red: "Red",
 	custom: "Custom",
 };
 

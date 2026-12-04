@@ -85,6 +85,15 @@ pub async fn engine_call(engine: State<'_, Engine>, message: Value) -> Result<Va
     engine.call(message).await
 }
 
+/// Settings > Tools > Web search > Test search: runs the saved provider once in the engine and
+/// returns `{ results }` (the first three) or an error.
+#[tauri::command]
+pub async fn search_test(engine: State<'_, Engine>, query: String) -> Result<Value, String> {
+    engine
+        .call(serde_json::json!({ "type": "search_test", "query": query }))
+        .await
+}
+
 /// Answers a Request the main window handles: `permission` (step 6) or `visual_show`.
 #[tauri::command]
 pub fn engine_respond(engine: State<'_, Engine>, mut response: Value) -> Result<(), String> {
@@ -105,6 +114,28 @@ pub fn settings_set(
 ) -> Result<Settings, String> {
     let (old, new) = store.replace(settings)?;
     apply_settings(&app, &old, &new);
+    Ok(new)
+}
+
+/// Puts one Settings page (or everything, scope `all`) back at its defaults; see `settings::reset`.
+#[tauri::command]
+pub fn settings_reset(
+    app: AppHandle,
+    store: State<'_, Store>,
+    scope: String,
+) -> Result<Settings, String> {
+    let next = settings::reset(&store.get(), &scope)?;
+    let (old, new) = store.replace(next)?;
+    apply_settings(&app, &old, &new);
+    Ok(new)
+}
+
+/// Forgets every saved pill position and moves the pill to where a fresh install puts it.
+#[tauri::command]
+pub fn pill_reset_position(app: AppHandle, store: State<'_, Store>) -> Result<Settings, String> {
+    let (old, new) = store.update(|s| s.eyes.positions.clear())?;
+    apply_settings(&app, &old, &new);
+    window::place_pill(&app)?;
     Ok(new)
 }
 

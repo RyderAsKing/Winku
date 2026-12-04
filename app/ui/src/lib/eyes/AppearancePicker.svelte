@@ -28,6 +28,7 @@
 		themeStyle,
 	} from "../appearance.ts";
 	import type { Settings } from "../settings.ts";
+	import { SIZES } from "../../main/stage.ts";
 	import { beardBelow, hairAbove, hairReach } from "./addons.ts";
 	import Eyes from "./Eyes.svelte";
 	import FaceParts from "./FaceParts.svelte";
@@ -47,8 +48,8 @@
 		tab?: "hair" | "eyes" | "face";
 	} = $props();
 
-	const PILL_W = 140;
-	const PILL_H = 84;
+	/** The pill at the size chosen in Settings > Eyes > Size, as it is on screen. */
+	const d = $derived(SIZES[eyes.size] ?? SIZES.small);
 	const TABS = [
 		{ id: "hair", label: "Hair" },
 		{ id: "eyes", label: "Eyes" },
@@ -103,11 +104,11 @@
 
 <div class="appearance">
 	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
-	<div class="preview" style={themeStyle(theme, true)} style:padding-top="{hairAbove(PILL_W) + 14}px" style:padding-bottom="{Math.max(beardBelow(PILL_W), hairReach(appearance.hair, PILL_W).down - PILL_H) + 14}px">
-		<div class="pill" role="img" aria-label="Preview of Winku with the chosen hair, eyes and face">
-			<Eyes expression="idle" {tint} eyeSize={30} spacing={40} {theme} lashes={appearance.lashes} brows={appearance.brows} lashColour={appearance.lashColour} browColour={appearance.browColour} />
-			<Hair kind={appearance.hair} pillW={PILL_W} colour={inks.hair} />
-			<FaceParts mustache={appearance.mustache} beard={appearance.beard} pillW={PILL_W} pillH={PILL_H} mustacheColour={inks.mustache} beardColour={inks.beard} />
+	<div class="preview" style={themeStyle(theme, true)} style:padding-top="{hairAbove(d.pillW)}px" style:padding-bottom="{Math.max(beardBelow(d.pillW), hairReach(appearance.hair, d.pillW).down - d.pillH)}px">
+		<div class="pill" role="img" aria-label="Preview of Winku with the chosen hair, eyes and face" style:width="{d.pillW}px" style:height="{d.pillH}px">
+			<Eyes expression="idle" {tint} eyeSize={d.eye} spacing={d.spacing} {theme} lashes={appearance.lashes} brows={appearance.brows} lashColour={appearance.lashColour} browColour={appearance.browColour} />
+			<Hair kind={appearance.hair} pillW={d.pillW} colour={inks.hair} />
+			<FaceParts mustache={appearance.mustache} beard={appearance.beard} pillW={d.pillW} pillH={d.pillH} mustacheColour={inks.mustache} beardColour={inks.beard} />
 		</div>
 	</div>
 
@@ -178,20 +179,14 @@
 		isolation: isolate;
 		display: flex;
 		justify-content: center;
-		border-radius: 14px;
-		background: var(--panel);
 	}
 	.pill {
 		position: relative;
 		display: grid;
 		place-items: center;
-		width: 140px;
-		height: 84px;
 		border-radius: 999px;
 		background: radial-gradient(ellipse 72% 72% at 50% 28%, var(--face-hi), var(--face-lo));
-		box-shadow:
-			inset 0 0 0 1px var(--rim),
-			inset 0 0 16px var(--rim-glow);
+		box-shadow: inset 0 0 0 1px var(--rim);
 	}
 	.tabs {
 		display: flex;

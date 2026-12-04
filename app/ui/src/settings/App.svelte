@@ -43,7 +43,7 @@
 	import AppearancePicker from "../lib/eyes/AppearancePicker.svelte";
 	import LookPicker from "../lib/eyes/LookPicker.svelte";
 	import { defaultSettings } from "../lib/defaults.ts";
-	import type { Settings } from "../lib/settings.ts";
+	import type { SearchProvider, Settings } from "../lib/settings.ts";
 	import {
 		type AltGrReport,
 		type AudioDevices,
@@ -61,6 +61,8 @@
 		onUi,
 		isTauri,
 		type OsVoice,
+		type SearchHit,
+		type SecretAccount,
 		shell,
 		type VoiceModel,
 		type VoiceModelId,
@@ -76,7 +78,6 @@
 	const ALL_LEVELS: ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 	let settings = $state<Settings | null>(null);
-	// The theme applies to this window too, live.
 	// The page follows the OS scheme; Winku's theme shows only in the pill previews (SPEC §4).
 	$effect(() => followSystemScheme());
 	$effect(() => applyFaceTheme(settings));
@@ -85,7 +86,8 @@
 	let models: ModelInfo[] = $state([]);
 	let hotkeys: HotkeysStatus = $state({ failed: [] });
 	let profiles: VoiceProfileInfo[] = $state([]);
-	let hasSearchKey = $state(false);
+	/** Which hosted search providers have a saved key (by provider id). */
+	let searchKeys: Record<string, boolean> = $state({});
 	let voiceModels: VoiceModel[] = $state([]);
 	let osVoices: OsVoice[] = $state([]);
 	/** Download progress by model id, 0…1. */
@@ -98,8 +100,13 @@
 	/** Supertonic voice numbers: 0–4 female, 5–9 male. The default, 5, is listed first. */
 	const neuralVoices = [5, 6, 7, 8, 9, 0, 1, 2, 3, 4].map((n) => ({ n, name: `${n >= 5 ? "Male" : "Female"} ${(n % 5) + 1}` }));
 	let searchKeyDraft = $state("");
+	let searchUrlDraft = $state("");
+	let searchTesting = $state(false);
+	let searchTestResult: { results: SearchHit[] } | { error: string } | null = $state(null);
+	let searchSaving: Promise<unknown> = Promise.resolve();
 	let newApp = $state("");
 	let confirmForget = $state(false);
+	let confirmReset: "page" | "all" | null = $state(null);
 	let forgetResult: string | null = $state(null);
 	let altGr = $state<AltGrReport | null>(null);
 	let tasks: TaskInfo[] = $state([]);
@@ -283,7 +290,7 @@
 		});
 		void shell.hotkeysStatus().then((s) => (hotkeys = s)).catch(() => {});
 		void loadProfiles();
-		void shell.secretPresent("search-api-key").then((has) => (hasSearchKey = has)).catch(() => {});
+		for (const p of KEYED_SEARCH) void shell.secretPresent(p.account).then((has) => (searchKeys[p.id] = has)).catch(() => {});
 		void shell.hotkeysAltGr().then((r) => (altGr = r)).catch(() => {});
 		const unlistenHotkeys = onHotkeysStatus((s) => (hotkeys = s));
 		void loadVoice();
@@ -455,12 +462,63 @@
 		save({ hotkeys });
 	}
 
+	const SEARCH_OPTIONS: SelectOption<SearchProvider>[] = [
+		{ value: "off", label: "None" },
+		{ value: "searxng", label: "SearXNG (free, self-hosted)" },
+		{ value: "brave", label: "Brave" },
+		{ value: "tavily", label: "Tavily" },
+		{ value: "exa", label: "Exa" },
+		{ value: "serper", label: "Serper" },
+	];
+	const KEYED_SEARCH: { id: SearchProvider; name: string; account: SecretAccount; url: string }[] = [
+		{ id: "brave", name: "Brave", account: "search-api-key", url: "https://api-dashboard.search.brave.com/app/keys" },
+		{ id: "tavily", name: "Tavily", account: "search-key-tavily", url: "https://app.tavily.com" },
+		{ id: "exa", name: "Exa", account: "search-key-exa", url: "https://dashboard.exa.ai/api-keys" },
+		{ id: "serper", name: "Serper", account: "search-key-serper", url: "https://serper.dev/api-key" },
+	];
+	const keyedSearch = $derived(KEYED_SEARCH.find((p) => p.id === settings?.search.provider));
+
+	/** Saves the search choice now (not debounced) so Test search always sees it. */
+	function saveSearch(patch: Partial<Settings["search"]>) {
+		if (!settings) return;
+		searchTestResult = null;
+		settings = { ...settings, search: { ...settings.search, ...patch } };
+		const next = settings;
+		searchSaving = shell.settingsSet(next).then((saved) => {
+			if (settings === next) settings = saved;
+			searchUrlDraft = saved.search.searxngUrl;
+		}).catch(() => {});
+	}
+
+	function changeSearchProvider(provider: SearchProvider) {
+		searchKeyDraft = "";
+		saveSearch({ provider });
+	}
+
+	$effect(() => {
+		if (settings) searchUrlDraft = settings.search.searxngUrl;
+	});
+
 	async function saveSearchKey() {
 		const key = searchKeyDraft.trim();
-		if (!key) return;
-		await shell.secretSet(key, "search-api-key");
-		hasSearchKey = true;
+		if (!key || !keyedSearch) return;
+		await shell.secretSet(key, keyedSearch.account);
+		searchKeys[keyedSearch.id] = true;
 		searchKeyDraft = "";
+		searchTestResult = null;
+	}
+
+	async function runSearchTest() {
+		searchTesting = true;
+		searchTestResult = null;
+		try {
+			await searchSaving;
+			searchTestResult = await shell.searchTest("open source desktop assistant");
+		} catch (e) {
+			searchTestResult = { error: String(e instanceof Error ? e.message : e) };
+		} finally {
+			searchTesting = false;
+		}
 	}
 
 	async function loadVoice() {
@@ -522,8 +580,10 @@
 	}
 
 	async function removeSearchKey() {
-		await shell.secretClear("search-api-key");
-		hasSearchKey = false;
+		if (!keyedSearch) return;
+		await shell.secretClear(keyedSearch.account);
+		searchKeys[keyedSearch.id] = false;
+		searchTestResult = null;
 	}
 
 	function removeAllowed(key: string) {
@@ -841,10 +901,34 @@
 		return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString([], { weekday: "short" })} ${time}`;
 	}
 
+	async function resetSettings(scope: string) {
+		confirmReset = null;
+		clearTimeout(saveTimer); // a pending edit must not undo the reset
+		settings = await shell.settingsReset(scope);
+	}
+
+	async function resetPillPosition() {
+		clearTimeout(saveTimer);
+		// Take the cleared positions, so a later save can't write the old ones back.
+		settings = await shell.pillResetPosition();
+	}
+
+	/** Pages the shell can reset (settings::RESET_SCOPES); others show no Reset group. */
+	const RESET_PAGES = ["model", "conversation", "tools", "speech", "memory", "actions", "keys", "eyes", "appearance", "app"];
+
 	function go(id: string) {
+		confirmReset = null;
 		page = id;
 		history.replaceState(null, "", `#${id}`);
 		content?.scrollTo(0, 0);
+	}
+
+	/** Auto-collapse delays on offer, in seconds (5 s–30 min), plus a value set in the file that isn't one of them. */
+	function collapseOptions(current: number): SelectOption<number>[] {
+		const seconds = [5, 10, 15, 30, 45, 60, 120, 180, 300, 600, 900, 1200, 1800];
+		if (!seconds.includes(current)) seconds.push(current);
+		const label = (s: number) => (s < 60 ? `${s} seconds` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : s === 60 ? "1 minute" : `${s / 60} minutes`);
+		return seconds.sort((a, b) => a - b).map((s) => ({ value: s, label: label(s) }));
 	}
 </script>
 
@@ -1075,22 +1159,65 @@
 				</div>
 				<h3>Web search</h3>
 				<div class="group">
-					{#if hasSearchKey}
-						<div class="row">
-							<div class="label"><span class="title">Brave Search</span><span class="desc">Key saved in Credential Manager</span></div>
-							<button type="button" class="btn" onclick={removeSearchKey}>Remove</button>
+					<div class="row">
+						<div class="label"><span class="title">Search with</span><span class="desc">{settings.search.provider === "off" ? "No search provider chosen. Winku can still read pages you or it link to; pick one to let it search." : keyedSearch ? `Needs a ${keyedSearch.name} API key.` : "Needs no account or key."}</span></div>
+						<div class="inline">
+							<Select label="Search provider" options={SEARCH_OPTIONS} value={settings.search.provider} onchange={changeSearchProvider} />
 						</div>
-					{:else}
+					</div>
+					{#if settings.search.provider === "searxng"}
 						<div class="row stack">
 							<div class="label">
-								<span class="title">Brave Search key</span>
-								<span class="desc">Optional. Without it Winku can still read web pages you or it link to, but can't search.</span>
+								<span class="title">SearXNG address</span>
+								<span class="desc">Run it on this PC or in Docker, then turn on the JSON format: add <span class="mono">json</span> under <span class="mono">search.formats</span> in its settings.yml.</span>
 							</div>
-							<form class="inline" onsubmit={(e) => (e.preventDefault(), saveSearchKey())}>
-								<input type="password" aria-label="Brave Search API key" autocomplete="off" spellcheck="false" placeholder="Brave Search API key" bind:value={searchKeyDraft} />
-								<button type="submit" class="btn" disabled={!searchKeyDraft.trim()}>Save</button>
-								<button type="button" class="btn" onclick={() => shell.openExternal("https://api-dashboard.search.brave.com/app/keys")}>Get a key</button>
+							<form class="inline" onsubmit={(e) => (e.preventDefault(), saveSearch({ searxngUrl: searchUrlDraft }))}>
+								<input type="text" aria-label="SearXNG address" autocomplete="off" spellcheck="false" placeholder="http://localhost:8080" bind:value={searchUrlDraft} onchange={() => saveSearch({ searxngUrl: searchUrlDraft })} />
+								<button type="button" class="btn" onclick={() => shell.openExternal("https://docs.searxng.org/admin/installation-docker.html")}>Set up SearXNG</button>
 							</form>
+						</div>
+					{:else if keyedSearch}
+						{#if searchKeys[keyedSearch.id]}
+							<div class="row">
+								<div class="label"><span class="title">{keyedSearch.name}</span><span class="desc">Key saved in Credential Manager</span></div>
+								<button type="button" class="btn" onclick={removeSearchKey}>Remove</button>
+							</div>
+						{:else}
+							<div class="row stack">
+								<div class="label">
+									<span class="title">{keyedSearch.name} key</span>
+									<span class="desc">Without it Winku can still read web pages you or it link to, but can't search.</span>
+								</div>
+								<form class="inline" onsubmit={(e) => (e.preventDefault(), saveSearchKey())}>
+									<input type="password" aria-label="{keyedSearch.name} API key" autocomplete="off" spellcheck="false" placeholder="{keyedSearch.name} API key" bind:value={searchKeyDraft} />
+									<button type="submit" class="btn" disabled={!searchKeyDraft.trim()}>Save</button>
+									<button type="button" class="btn" onclick={() => shell.openExternal(keyedSearch.url)}>Get a key</button>
+								</form>
+							</div>
+						{/if}
+					{/if}
+					{#if settings.search.provider === "searxng" || (keyedSearch && searchKeys[keyedSearch.id])}
+						<div class="row stack">
+							<div class="label">
+								<span class="title">Test search</span>
+								<span class="desc">Runs a sample search with what is saved above.</span>
+							</div>
+							<div class="inline">
+								<button type="button" class="btn" disabled={searchTesting} onclick={runSearchTest}>{searchTesting ? "Searching…" : "Test search"}</button>
+							</div>
+							{#if searchTestResult && "error" in searchTestResult}
+								<span class="desc bad">{searchTestResult.error}</span>
+							{:else if searchTestResult}
+								{#if searchTestResult.results.length === 0}
+									<span class="desc">No results.</span>
+								{:else}
+									<ol class="search-hits">
+										{#each searchTestResult.results as hit, i (i)}
+											<li><span class="title">{hit.title || hit.url}</span><span class="desc mono">{hit.url}</span></li>
+										{/each}
+									</ol>
+								{/if}
+							{/if}
 						</div>
 					{/if}
 				</div>
@@ -1595,6 +1722,28 @@
 						<div class="label"><span class="title">Hide the eyes</span><span class="desc">A tray icon appears while they're hidden.</span></div>
 						<Switch label="Hide the eyes" checked={settings.eyes.hidden} onchange={(v) => save({ eyes: { ...settings!.eyes, hidden: v } })} />
 					</div>
+					<div class="row">
+						<div class="label"><span class="title">Pill position</span><span class="desc">Move the pill back to where it starts on a fresh install.</span></div>
+						<button type="button" class="btn" onclick={resetPillPosition}>Reset pill position</button>
+					</div>
+				</div>
+				<h3>Auto-collapse</h3>
+				<div class="group">
+					<div class="row">
+						<div class="label"><span class="title">Auto-collapse</span><span class="desc">Fold the open bar back to the pill when you leave it alone. Never mid-reply or with unsent text.</span></div>
+						<Switch label="Auto-collapse" checked={settings.eyes.autoCollapse} onchange={(v) => save({ eyes: { ...settings!.eyes, autoCollapse: v } })} />
+					</div>
+					{#if settings.eyes.autoCollapse}
+						<div class="row">
+							<div class="label"><span class="title">Collapse after</span><span class="desc">How long the bar waits with nothing happening.</span></div>
+							<Select
+								label="Collapse after"
+								options={collapseOptions(settings.eyes.collapseSeconds)}
+								value={settings.eyes.collapseSeconds}
+								onchange={(collapseSeconds) => save({ eyes: { ...settings!.eyes, collapseSeconds } })}
+							/>
+						</div>
+					{/if}
 				</div>
 				<h3>Look</h3>
 				<div class="group">
@@ -1668,6 +1817,37 @@
 							<button type="button" class="btn" onclick={() => shell.openExternal("https://github.com/RyderAsKing/Winku/issues/new/choose")}>Report a problem</button>
 						</div>
 					</div>
+				</div>
+			{/if}
+			{#if RESET_PAGES.includes(page)}
+				<h3>Reset</h3>
+				<div class="group">
+					<div class="row" class:confirm={confirmReset === "page"}>
+						{#if confirmReset === "page"}
+							<div class="label"><span class="title bad">Reset this page?</span><span class="desc">Everything on this page goes back to its default.</span></div>
+							<div class="inline end">
+								<button type="button" class="btn" onclick={() => (confirmReset = null)}>Cancel</button>
+								<button type="button" class="btn danger" onclick={() => resetSettings(page)}>Yes</button>
+							</div>
+						{:else}
+							<div class="label"><span class="title">Reset this page</span><span class="desc">Put the settings on this page back to their defaults.</span></div>
+							<button type="button" class="btn" onclick={() => (confirmReset = "page")}>Reset this page</button>
+						{/if}
+					</div>
+					{#if page === "app"}
+						<div class="row" class:confirm={confirmReset === "all"}>
+							{#if confirmReset === "all"}
+								<div class="label"><span class="title bad">Reset all settings?</span><span class="desc">Kept: your keys, provider and models, memory, History, voice models and scheduled tasks. Everything else goes back to its default.</span></div>
+								<div class="inline end">
+									<button type="button" class="btn" onclick={() => (confirmReset = null)}>Cancel</button>
+									<button type="button" class="btn danger" onclick={() => resetSettings("all")}>Yes</button>
+								</div>
+							{:else}
+								<div class="label"><span class="title">Reset all settings</span><span class="desc">Keeps your keys, provider and models, memory, History, voice models and scheduled tasks.</span></div>
+								<button type="button" class="btn" onclick={() => (confirmReset = "all")}>Reset all settings</button>
+							{/if}
+						</div>
+					{/if}
 				</div>
 			{/if}
 		{/if}
@@ -2031,6 +2211,20 @@
 	}
 	.bad {
 		color: var(--error);
+	}
+	.search-hits {
+		margin: 0;
+		padding: 0 0 0 18px;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		min-width: 0;
+	}
+	.search-hits li {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	.allowed {
 		font-size: 11px;

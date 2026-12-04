@@ -42,6 +42,7 @@ pub struct Settings {
     pub appearance: Appearance,
     pub voice: Voice,
     pub memory: Memory,
+    pub search: Search,
     pub updates: String,
     pub launch_at_login: bool,
     #[serde(flatten)]
@@ -111,8 +112,8 @@ pub struct Point {
 /// Face themes (SPEC §4); anything else reads as the first, "midnight".
 pub const THEMES: [&str; 6] = ["midnight", "graphite", "snow", "ocean", "rose", "forest"];
 /// Eye colour choices: the thinking level, a fixed colour, or `custom`; anything else reads as "level".
-pub const EYE_COLOURS: [&str; 9] = [
-    "level", "cyan", "lime", "amber", "pink", "violet", "white", "red", "custom",
+pub const EYE_COLOURS: [&str; 8] = [
+    "level", "cyan", "lime", "amber", "pink", "violet", "white", "custom",
 ];
 pub const DEFAULT_CUSTOM_COLOUR: &str = "#5EF6F0";
 /// Appearance (SPEC §4): the styles of each part; anything else reads as the first, "none".
@@ -136,6 +137,9 @@ pub const HAIRS: [&str; 13] = [
 pub const MUSTACHES: [&str; 5] = ["none", "classic", "handlebar", "pencil", "walrus"];
 pub const BEARDS: [&str; 5] = ["none", "stubble", "goatee", "chinstrap", "full"];
 pub const DEFAULT_HAIR_COLOUR: &str = "#5B3B2C";
+/// Seconds of nothing happening before the open bar folds (SPEC §3, auto-collapse), and the range.
+pub const DEFAULT_COLLAPSE_SECONDS: u16 = 30;
+pub const COLLAPSE_SECONDS: std::ops::RangeInclusive<u16> = 5..=1800;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -151,6 +155,11 @@ pub struct Eyes {
     pub eye_colour: String,
     /// `#RRGGBB`, used when `eye_colour` is "custom"; anything else reads as `#5EF6F0`.
     pub custom_colour: String,
+    /// Fold the open bar back to the pill after `collapse_seconds` with nothing happening.
+    pub auto_collapse: bool,
+    /// 5-1800; anything else reads as the default, 30.
+    #[serde(deserialize_with = "lenient_collapse_seconds")]
+    pub collapse_seconds: u16,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -235,9 +244,23 @@ fn is_hex_colour(v: &str) -> bool {
     v.len() == 7 && v.starts_with('#') && v[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// `collapseSeconds` as written by hand: a value that is negative, fractional, too big for a
+/// `u16` or not a number reads as the default, instead of failing the whole file (which `load`
+/// would then set aside as `.bad`).
+fn lenient_collapse_seconds<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    Ok(Value::deserialize(d)?
+        .as_u64()
+        .and_then(|s| u16::try_from(s).ok())
+        .filter(|s| COLLAPSE_SECONDS.contains(s))
+        .unwrap_or(DEFAULT_COLLAPSE_SECONDS))
+}
+
 impl Eyes {
-    /// Theme and eye colour values the app knows; anything else reads as the default.
+    /// Values the app knows; anything else reads as the default.
     pub fn normalize(&mut self) {
+        if !COLLAPSE_SECONDS.contains(&self.collapse_seconds) {
+            self.collapse_seconds = DEFAULT_COLLAPSE_SECONDS;
+        }
         if !THEMES.contains(&self.theme.as_str()) {
             self.theme = THEMES[0].into();
         }
@@ -261,6 +284,8 @@ impl Default for Eyes {
             theme: THEMES[0].into(),
             eye_colour: EYE_COLOURS[0].into(),
             custom_colour: DEFAULT_CUSTOM_COLOUR.into(),
+            auto_collapse: true,
+            collapse_seconds: DEFAULT_COLLAPSE_SECONDS,
             extra: Extra::new(),
         }
     }
@@ -316,6 +341,61 @@ impl Default for Memory {
     }
 }
 
+/// Providers `web_search` can use (SPEC section 7, Web search).
+pub const SEARCH_PROVIDERS: [&str; 6] = ["searxng", "brave", "tavily", "exa", "serper", "off"];
+pub const DEFAULT_SEARXNG_URL: &str = "http://localhost:8080";
+
+/// Web search: which provider, and where a SearXNG instance lives. Keys stay in the credential
+/// store (secrets.rs), never here.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Search {
+    /// One of `SEARCH_PROVIDERS`; anything else reads as `off` (the default: none chosen).
+    pub provider: String,
+    /// Address of the SearXNG instance; anything but an http(s) URL reads as the default.
+    pub searxng_url: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for Search {
+    fn default() -> Self {
+        Self {
+            provider: "off".into(),
+            searxng_url: DEFAULT_SEARXNG_URL.into(),
+            extra: Extra::new(),
+        }
+    }
+}
+
+/// An http(s) URL with a host (no whitespace).
+fn is_http_url(url: &str) -> bool {
+    let Some(rest) = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))
+    else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority.rsplit('@').next().unwrap_or("");
+    !url.chars().any(char::is_whitespace) && !host.is_empty() && !host.starts_with(':')
+}
+
+impl Search {
+    pub fn normalize(&mut self) {
+        self.provider = self.provider.trim().to_lowercase();
+        if !SEARCH_PROVIDERS.contains(&self.provider.as_str()) {
+            self.provider = "off".into();
+        }
+        let url = self.searxng_url.trim();
+        self.searxng_url = if is_http_url(url) {
+            url.into()
+        } else {
+            DEFAULT_SEARXNG_URL.into()
+        };
+    }
+}
+
 /// Install updates automatically, except on macOS: there the app is signed ad hoc, so each
 /// update loses the permissions granted to the last build (docs/adr/0005-macos-unsigned-build.md),
 /// and the user should choose when that happens.
@@ -345,6 +425,7 @@ impl Default for Settings {
             appearance: Appearance::default(),
             voice: Voice::default(),
             memory: Memory::default(),
+            search: Search::default(),
             updates: DEFAULT_UPDATES.into(),
             launch_at_login: true,
             extra: Extra::new(),
@@ -513,6 +594,7 @@ impl Settings {
     /// action hotkeys, and voice choices the app knows.
     pub fn normalize(&mut self) {
         self.voice.normalize();
+        self.search.normalize();
         self.eyes.normalize();
         self.appearance.normalize();
         let defaults = default_actions();
@@ -551,6 +633,7 @@ impl Settings {
             "defaultVoiceProfile": self.voice_profiles.default,
             "memoryRecall": self.memory.recall,
             "memoryTidy": self.memory.tidy,
+            "search": { "provider": self.search.provider, "searxngUrl": self.search.searxng_url },
         });
         if let Some(key) = api_key {
             message["apiKey"] = json!(key);
@@ -597,6 +680,13 @@ pub fn load(data_dir: &Path) -> Settings {
     match serde_json::from_str::<Settings>(&text) {
         Ok(mut settings) => {
             settings.normalize();
+            // Before the picker existed a saved Brave key meant Brave; otherwise none is chosen.
+            let has_search = serde_json::from_str::<Value>(&text)
+                .map(|v| v.get("search").is_some())
+                .unwrap_or(true);
+            upgrade_search(&mut settings, has_search, || {
+                crate::secrets::present(crate::secrets::Account::SearchApiKey)
+            });
             settings
         }
         Err(e) => {
@@ -604,6 +694,17 @@ pub fn load(data_dir: &Path) -> Settings {
             let _ = fs::rename(&file, data_dir.join(format!("{FILE_NAME}.bad")));
             Settings::default()
         }
+    }
+}
+
+/// A settings file written before `search` existed: Brave when its key is saved, else none.
+fn upgrade_search(
+    settings: &mut Settings,
+    has_search: bool,
+    brave_key_saved: impl FnOnce() -> bool,
+) {
+    if !has_search {
+        settings.search.provider = if brave_key_saved() { "brave" } else { "off" }.into();
     }
 }
 
@@ -631,6 +732,117 @@ pub fn engine_relevant_changed(old: &Settings, new: &Settings) -> bool {
 /// True when a change affects hotkey registration.
 pub fn hotkeys_changed(old: &Settings, new: &Settings) -> bool {
     old.hotkeys != new.hotkeys || old.leader_key != new.leader_key
+}
+
+/// Quick actions think "off" by default (SPEC §10), Main "medium".
+const QUICK_THINKING: &str = "off";
+
+/// Scopes `reset` accepts: the Settings pages, and `all`.
+#[cfg(test)]
+pub const RESET_SCOPES: [&str; 11] = [
+    "model",
+    "conversation",
+    "tools",
+    "speech",
+    "memory",
+    "actions",
+    "keys",
+    "eyes",
+    "appearance",
+    "app",
+    "all",
+];
+
+/// `current` with one Settings page (or everything) back at its defaults. The provider and the
+/// chosen model ids are never reset; `eyes` keeps the pill positions; unknown (`extra`) fields
+/// are kept everywhere. `all` also resets positions, voice profiles and the rest.
+pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
+    let d = Settings::default();
+    let mut s = current.clone();
+    // Defaults for a nested struct, keeping the unknown fields the current one carries.
+    macro_rules! fresh {
+        ($field:ident . $sub:ident) => {{
+            let extra = std::mem::take(&mut s.$field.$sub);
+            s.$field = d.$field.clone();
+            s.$field.$sub = extra;
+        }};
+    }
+    match scope {
+        "model" => {
+            if let Some(c) = s.main.as_mut() {
+                c.thinking = default_thinking();
+            }
+            if let Some(c) = s.quick.as_mut() {
+                c.thinking = QUICK_THINKING.into();
+            }
+        }
+        "conversation" => {
+            s.context_limit = d.context_limit;
+            s.compaction_reserve_tokens = d.compaction_reserve_tokens;
+            s.assistant_style = d.assistant_style;
+        }
+        "tools" => {
+            s.ask_before_running = d.ask_before_running;
+            s.always_allow = d.always_allow;
+            fresh!(search.extra);
+        }
+        "speech" => fresh!(voice.extra),
+        "memory" => fresh!(memory.extra),
+        "actions" => s.actions = d.actions,
+        "keys" => {
+            fresh!(hotkeys.extra);
+            s.leader_key = d.leader_key;
+        }
+        "eyes" => {
+            // The pill's position has its own reset, and the eye colour lives on Appearance.
+            let positions = std::mem::take(&mut s.eyes.positions);
+            let colour = (
+                std::mem::take(&mut s.eyes.eye_colour),
+                std::mem::take(&mut s.eyes.custom_colour),
+            );
+            fresh!(eyes.extra);
+            s.eyes.positions = positions;
+            (s.eyes.eye_colour, s.eyes.custom_colour) = colour;
+        }
+        "appearance" => {
+            fresh!(appearance.extra);
+            s.eyes.eye_colour = d.eyes.eye_colour;
+            s.eyes.custom_colour = d.eyes.custom_colour;
+        }
+        "app" => {
+            s.launch_at_login = d.launch_at_login;
+            s.updates = d.updates;
+        }
+        "all" => {
+            let mut next = d;
+            next.provider = s.provider.take();
+            next.main = s.main.take().map(|c| ModelChoice {
+                thinking: default_thinking(),
+                ..c
+            });
+            next.quick = s.quick.take().map(|c| ModelChoice {
+                thinking: QUICK_THINKING.into(),
+                ..c
+            });
+            next.extra = std::mem::take(&mut s.extra);
+            next.version = s.version;
+            fresh_extras(&mut next, &s);
+            return Ok(next);
+        }
+        other => return Err(format!("unknown settings scope: {other}")),
+    }
+    Ok(s)
+}
+
+/// Carries the unknown fields of each nested struct from `from` into `to`.
+fn fresh_extras(to: &mut Settings, from: &Settings) {
+    to.voice_profiles.extra = from.voice_profiles.extra.clone();
+    to.hotkeys.extra = from.hotkeys.extra.clone();
+    to.eyes.extra = from.eyes.extra.clone();
+    to.voice.extra = from.voice.extra.clone();
+    to.memory.extra = from.memory.extra.clone();
+    to.search.extra = from.search.extra.clone();
+    to.appearance.extra = from.appearance.extra.clone();
 }
 
 /// The loaded settings and where they live. Managed Tauri state.
@@ -770,7 +982,8 @@ mod tests {
             value["eyes"],
             json!({
                 "hidden": false, "size": "small", "positions": {},
-                "theme": "midnight", "eyeColour": "level", "customColour": "#5EF6F0"
+                "theme": "midnight", "eyeColour": "level", "customColour": "#5EF6F0",
+                "autoCollapse": true, "collapseSeconds": 30
             })
         );
         assert_eq!(
@@ -943,6 +1156,41 @@ mod tests {
     }
 
     #[test]
+    fn collapse_seconds_out_of_range_read_as_the_default() {
+        for (seconds, want) in [
+            (0, 30),
+            (4, 30),
+            (5, 5),
+            (180, 180),
+            (1800, 1800),
+            (1801, 30),
+        ] {
+            let mut settings: Settings =
+                serde_json::from_value(json!({ "eyes": { "collapseSeconds": seconds } })).unwrap();
+            settings.normalize();
+            assert_eq!(settings.eyes.collapse_seconds, want, "{seconds}");
+        }
+        // Hand edits the type can't hold read as the default too, and keep the rest of the file.
+        for seconds in [
+            json!(70000),
+            json!(-1),
+            json!(30.5),
+            json!("60"),
+            Value::Null,
+        ] {
+            let settings: Settings = serde_json::from_value(
+                json!({ "eyes": { "size": "large", "collapseSeconds": seconds } }),
+            )
+            .unwrap();
+            assert_eq!(settings.eyes.collapse_seconds, 30, "{seconds}");
+            assert_eq!(settings.eyes.size, "large");
+        }
+        let old: Settings = serde_json::from_value(json!({ "eyes": { "size": "small" } })).unwrap();
+        assert!(old.eyes.auto_collapse);
+        assert_eq!(old.eyes.collapse_seconds, 30);
+    }
+
+    #[test]
     fn unknown_fields_are_preserved() {
         let input = json!({
             "futureFlag": { "a": 1 },
@@ -998,6 +1246,87 @@ mod tests {
         fs::write(path(dir.path()), "{ not json").unwrap();
         assert_eq!(load(dir.path()), Settings::default());
         assert!(dir.path().join("settings.json.bad").exists());
+    }
+
+    #[test]
+    fn search_normalizes() {
+        let mut s = Settings::default();
+        assert_eq!(s.search.provider, "off");
+        assert_eq!(s.search.searxng_url, "http://localhost:8080");
+        s.search.provider = "Tavily".into();
+        s.search.searxng_url = " https://searx.example/ ".into();
+        s.normalize();
+        assert_eq!(s.search.provider, "tavily");
+        assert_eq!(s.search.searxng_url, "https://searx.example/");
+        s.search.provider = "bing".into();
+        s.normalize();
+        assert_eq!(s.search.provider, "off");
+        for bad in [
+            "",
+            "ftp://host",
+            "localhost:8080",
+            "http://",
+            "javascript:alert(1)",
+            "http://a b",
+        ] {
+            s.search.searxng_url = bad.into();
+            s.normalize();
+            assert_eq!(s.search.searxng_url, "http://localhost:8080", "{bad}");
+        }
+        s.search.searxng_url = "http://192.168.1.5:8888".into();
+        s.normalize();
+        assert_eq!(s.search.searxng_url, "http://192.168.1.5:8888");
+    }
+
+    #[test]
+    fn search_reads_camel_case_and_keeps_unknown_fields() {
+        let s: Settings = serde_json::from_str(
+            r#"{ "search": { "provider": "exa", "searxngUrl": "http://x:1", "future": 1 } }"#,
+        )
+        .unwrap();
+        assert_eq!(s.search.provider, "exa");
+        assert_eq!(s.search.searxng_url, "http://x:1");
+        let back = serde_json::to_value(&s).unwrap();
+        assert_eq!(back["search"]["searxngUrl"], "http://x:1");
+        assert_eq!(back["search"]["future"], 1);
+    }
+
+    #[test]
+    fn upgrade_picks_brave_only_without_search_and_with_a_key() {
+        let mut s = Settings::default();
+        upgrade_search(&mut s, false, || true);
+        assert_eq!(s.search.provider, "brave");
+        let mut s = Settings::default();
+        upgrade_search(&mut s, false, || false);
+        assert_eq!(s.search.provider, "off");
+        // A file that has `search` is left alone, and the key isn't even looked up.
+        let mut s = Settings::default();
+        s.search.provider = "searxng".into();
+        upgrade_search(&mut s, true, || panic!("must not read the key"));
+        assert_eq!(s.search.provider, "searxng");
+    }
+
+    #[test]
+    fn configure_carries_search_and_the_given_key() {
+        let mut settings = Settings::default();
+        settings.provider = Some(json!({ "kind": "catalog", "id": "openai" }));
+        settings.main = Some(ModelChoice {
+            id: "gpt".into(),
+            thinking: "medium".into(),
+            extra: Extra::new(),
+        });
+        settings.search.provider = "tavily".into();
+        let message = settings
+            .configure_command(Path::new("/d"), None, Some("tvly"))
+            .unwrap();
+        assert_eq!(
+            message["search"],
+            json!({ "provider": "tavily", "searxngUrl": "http://localhost:8080" })
+        );
+        assert_eq!(message["searchApiKey"], "tvly");
+        let before = settings.clone();
+        settings.search.searxng_url = "http://192.168.1.5:8888".into();
+        assert!(engine_relevant_changed(&before, &settings));
     }
 
     #[test]
@@ -1064,5 +1393,153 @@ mod tests {
         assert!(!hotkeys_changed(&old, &new));
         new.leader_key = Some("F13".into());
         assert!(hotkeys_changed(&old, &new));
+    }
+
+    fn touched() -> Settings {
+        let mut s = Settings::default();
+        s.provider = Some(json!({ "id": "x" }));
+        s.main = Some(ModelChoice {
+            id: "m".into(),
+            thinking: "high".into(),
+            extra: Extra::new(),
+        });
+        s.quick = Some(ModelChoice {
+            id: "q".into(),
+            thinking: "low".into(),
+            extra: Extra::new(),
+        });
+        s.context_limit = 20_000;
+        s.compaction_reserve_tokens = Some(5000);
+        s.assistant_style = "dry".into();
+        s.ask_before_running = true;
+        s.always_allow = vec!["a".into()];
+        s.search.provider = "brave".into();
+        s.voice.say = "full".into();
+        s.voice.input_device = Some("mic".into());
+        s.voice.extra.insert("future".into(), json!(1));
+        s.memory.recall = false;
+        s.voice_profiles.default = "formal".into();
+        s.actions.clear();
+        s.hotkeys.summon = "Ctrl+K".into();
+        s.leader_key = Some("F13".into());
+        s.eyes.size = "large".into();
+        s.eyes.eye_colour = "pink".into();
+        s.appearance.hair = "bob".into();
+        s.appearance.beard_colour = Some("#112233".into());
+        s.eyes
+            .positions
+            .insert("sig".into(), Point { x: 1.0, y: 2.0 });
+        s.launch_at_login = false;
+        s.updates = "notify".into();
+        s.extra.insert("future".into(), json!("kept"));
+        s
+    }
+
+    #[test]
+    fn reset_page_changes_only_that_page() {
+        let t = touched();
+        let d = Settings::default();
+        let r = |scope| reset(&t, scope).unwrap();
+
+        let s = r("model");
+        assert_eq!(
+            (
+                s.main.as_ref().unwrap().id.as_str(),
+                s.main.as_ref().unwrap().thinking.as_str()
+            ),
+            ("m", "medium")
+        );
+        assert_eq!(s.quick.as_ref().unwrap().id, "q");
+        assert_eq!(s.quick.as_ref().unwrap().thinking, "off");
+        assert_eq!(s.provider, t.provider);
+        assert_eq!(s.context_limit, 20_000);
+
+        let s = r("conversation");
+        assert_eq!(
+            (s.context_limit, s.compaction_reserve_tokens),
+            (d.context_limit, None)
+        );
+        assert_eq!(s.assistant_style, "");
+        assert!(s.ask_before_running);
+
+        let s = r("tools");
+        assert!(!s.ask_before_running && s.always_allow.is_empty());
+        assert_eq!(s.search, d.search);
+        assert_eq!(s.assistant_style, "dry");
+
+        let s = r("speech");
+        assert_eq!(s.voice.say, d.voice.say);
+        assert_eq!(s.voice.input_device, None);
+        assert_eq!(s.voice.extra.get("future"), Some(&json!(1)));
+        assert!(!s.memory.recall);
+
+        let s = r("memory");
+        assert!(s.memory.recall);
+        assert_eq!(s.voice_profiles.default, "formal");
+        assert_eq!(s.voice.say, "full");
+
+        let s = r("actions");
+        assert_eq!(s.actions, d.actions);
+        assert_eq!(s.hotkeys.summon, "Ctrl+K");
+
+        let s = r("keys");
+        assert_eq!(s.hotkeys, d.hotkeys);
+        assert_eq!(s.leader_key, None);
+        assert!(s.actions.is_empty());
+
+        let s = r("eyes");
+        assert_eq!(s.eyes.size, d.eyes.size);
+        assert_eq!(s.eyes.positions.len(), 1);
+        assert_eq!(s.eyes.eye_colour, "pink");
+        assert_eq!(s.appearance.hair, "bob");
+        assert_eq!(s.leader_key.as_deref(), Some("F13"));
+
+        let s = r("appearance");
+        assert_eq!(s.appearance, d.appearance);
+        assert_eq!(s.eyes.eye_colour, d.eyes.eye_colour);
+        assert_eq!(s.eyes.size, "large");
+        assert_eq!(s.eyes.positions.len(), 1);
+
+        let s = r("app");
+        assert!(s.launch_at_login);
+        assert_eq!(s.updates, d.updates);
+        assert_eq!(s.eyes.size, "large");
+
+        for scope in RESET_SCOPES {
+            assert_eq!(
+                r(scope).extra.get("future"),
+                Some(&json!("kept")),
+                "{scope}"
+            );
+            assert_eq!(r(scope).provider, t.provider, "{scope}");
+            assert_eq!(r(scope).main.unwrap().id, "m", "{scope}");
+            assert_eq!(r(scope).quick.unwrap().id, "q", "{scope}");
+        }
+    }
+
+    #[test]
+    fn reset_all_keeps_only_provider_and_models() {
+        let s = reset(&touched(), "all").unwrap();
+        let mut expect = Settings::default();
+        expect.provider = s.provider.clone();
+        expect.main = Some(ModelChoice {
+            id: "m".into(),
+            thinking: "medium".into(),
+            extra: Extra::new(),
+        });
+        expect.quick = Some(ModelChoice {
+            id: "q".into(),
+            thinking: "off".into(),
+            extra: Extra::new(),
+        });
+        expect.extra.insert("future".into(), json!("kept"));
+        expect.voice.extra.insert("future".into(), json!(1));
+        assert_eq!(s, expect);
+        assert!(s.eyes.positions.is_empty());
+    }
+
+    #[test]
+    fn reset_unknown_scope_errors() {
+        assert!(reset(&Settings::default(), "nope").is_err());
     }
 }

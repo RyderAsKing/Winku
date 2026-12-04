@@ -161,9 +161,34 @@ export function shapesFor(d: Dims, layout: Layout, { headW, headH, bubbleH, head
 	return shapes;
 }
 
-/** The open bar (or transcript) folds back to the resting pill after this long with nothing
- * happening: no typing, pointer movement or scrolling over Winku, no reply or speech running. */
-export const IDLE_CLOSE_MS = 30_000;
+/** Auto-collapse (SPEC §3): how long the open bar (or transcript) waits with nothing happening
+ * before it folds back to the resting pill, or null when it never does. Seconds outside 5–1800
+ * read as the default, 30. */
+export function collapseAfter(eyes: { autoCollapse?: boolean; collapseSeconds?: number } | undefined): number | null {
+	if (eyes?.autoCollapse === false) return null;
+	const s = eyes?.collapseSeconds;
+	const seconds = typeof s === "number" && Number.isInteger(s) && s >= 5 && s <= 1800 ? s : 30;
+	return seconds * 1000;
+}
+
+/** What holds the open bar when its countdown runs out: the countdown starts over instead. */
+export interface CollapseHolds {
+	busy: boolean;
+	speaking: boolean;
+	listening: boolean;
+	needsConnect: boolean;
+	/** The pointer is resting on the bubble. */
+	bubbleHeld: boolean;
+	/** The message box holds text not sent yet. */
+	draft: boolean;
+}
+
+export function mayCollapse(h: CollapseHolds): boolean {
+	return !(h.busy || h.speaking || h.listening || h.needsConnect || h.bubbleHeld || h.draft);
+}
+
+/** How long the auto-collapse fold takes, in ms: slower than closing the bar by hand (190 ms). */
+export const AUTO_FOLD_MS = 520;
 
 /** The window region kept for the hair round the eyes' box (`eyesX`, `eyesTop`: its corner in
  * stage px): the whole drawing on both sides, whether the bar is closed or open. */

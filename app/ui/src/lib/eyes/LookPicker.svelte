@@ -5,6 +5,7 @@
 	import { partColours, restingTint, THEME_IDS, THEMES, themeOf, themeStyle, type ThemeId } from "../appearance.ts";
 	import { faceState } from "../appearance.svelte.ts";
 	import type { Settings } from "../settings.ts";
+	import { SIZES } from "../../main/stage.ts";
 	import { beardBelow, hairAbove, hairReach } from "./addons.ts";
 	import Eyes from "./Eyes.svelte";
 	import FaceParts from "./FaceParts.svelte";
@@ -15,15 +16,17 @@
 	const tint = $derived(restingTint("medium", eyes.eyeColour, eyes.customColour));
 	const theme = $derived(themeOf(eyes.theme));
 	const inks = $derived(partColours(faceState, theme));
+	/** The pill at the size chosen above (Settings > Eyes > Size), as it is on screen. */
+	const d = $derived(SIZES[eyes.size] ?? SIZES.small);
 </script>
 
 <div class="look">
 	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
 	<div class="preview" style={themeStyle(themeOf(eyes.theme), true)}>
-		<div class="pill" role="img" aria-label="Preview of the eyes with the chosen theme and colour" style:margin-top="{faceState.hair !== 'none' ? hairAbove(140) : 0}px" style:margin-bottom="{Math.max(faceState.beard !== 'none' ? beardBelow(140) : 0, hairReach(faceState.hair, 140).down - 84)}px">
-			<Eyes expression="idle" {tint} eyeSize={30} spacing={40} {theme} />
-			<Hair kind={faceState.hair} pillW={140} colour={inks.hair} />
-			<FaceParts mustache={faceState.mustache} beard={faceState.beard} pillW={140} pillH={84} mustacheColour={inks.mustache} beardColour={inks.beard} />
+		<div class="pill" role="img" aria-label="Preview of the eyes with the chosen theme and colour" style:width="{d.pillW}px" style:height="{d.pillH}px" style:margin-top="{faceState.hair !== 'none' ? hairAbove(d.pillW) : 0}px" style:margin-bottom="{Math.max(faceState.beard !== 'none' ? beardBelow(d.pillW) : 0, hairReach(faceState.hair, d.pillW).down - d.pillH)}px">
+			<Eyes expression="idle" {tint} eyeSize={d.eye} spacing={d.spacing} {theme} />
+			<Hair kind={faceState.hair} pillW={d.pillW} colour={inks.hair} />
+			<FaceParts mustache={faceState.mustache} beard={faceState.beard} pillW={d.pillW} pillH={d.pillH} mustacheColour={inks.mustache} beardColour={inks.beard} />
 		</div>
 		<div class="sample" aria-hidden="true">
 			<span class="bubble">Hello, this is how replies look.</span>
@@ -60,22 +63,14 @@
 		justify-content: center;
 		gap: 16px;
 		flex-wrap: wrap;
-		/* The theme's own panel, so the sample bubble shows as it will in the bar. */
-		padding: 14px;
-		border-radius: 14px;
-		background: var(--panel);
 	}
 	.pill {
 		position: relative;
 		display: grid;
 		place-items: center;
-		width: 140px;
-		height: 84px;
 		border-radius: 999px;
 		background: radial-gradient(ellipse 72% 72% at 50% 28%, var(--face-hi), var(--face-lo));
-		box-shadow:
-			inset 0 0 0 1px var(--rim),
-			inset 0 0 16px var(--rim-glow);
+		box-shadow: inset 0 0 0 1px var(--rim);
 	}
 	.bubble {
 		display: inline-block;

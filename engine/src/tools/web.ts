@@ -297,25 +297,166 @@ export interface SearchResult {
 	snippet: string;
 }
 
+export type SearchProvider = "searxng" | "brave" | "tavily" | "exa" | "serper" | "off";
+export const KEYED_PROVIDERS: SearchProvider[] = ["brave", "tavily", "exa", "serper"];
+export const DEFAULT_SEARXNG_URL = "http://localhost:8080";
+const MAX_RESULTS = 8;
+
+/** The search choice as the engine holds it (configure: `search` and `searchApiKey`). */
+export interface SearchSetup {
+	provider: SearchProvider;
+	searxngUrl?: string;
+	/** The chosen provider's key. */
+	key?: string;
+}
+
+/** A SearXNG address that can be used: http(s) with a host. */
+export function validSearxngUrl(raw: string | undefined): URL | undefined {
+	if (!raw) return undefined;
+	try {
+		const url = new URL(raw.trim());
+		return (url.protocol === "http:" || url.protocol === "https:") && url.hostname ? url : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** True when `web_search` can run with this setup (SPEC §7 Web search). */
+export function searchReady(setup: SearchSetup | undefined): boolean {
+	if (!setup) return false;
+	if (setup.provider === "searxng") return !!validSearxngUrl(setup.searxngUrl ?? DEFAULT_SEARXNG_URL);
+	return KEYED_PROVIDERS.includes(setup.provider) && !!setup.key;
+}
+
+/**
+ * The one local-network exception: a search request may go to the exact origin (scheme, host,
+ * port) of the configured SearXNG address. Everything else (web_fetch, other ports or hosts)
+ * keeps the usual refusal.
+ */
+export function isSearxngOrigin(requestUrl: string, configured: string | undefined): boolean {
+	const base = validSearxngUrl(configured);
+	if (!base) return false;
+	try {
+		return new URL(requestUrl).origin === base.origin;
+	} catch {
+		return false;
+	}
+}
+
 const clean = (s: unknown) => (typeof s === "string" ? decodeEntities(stripTags(s)).replace(/\s+/g, " ").trim() : "");
 
-export async function braveSearch(query: string, key: string, deps: Pick<WebDeps, "fetch">, signal?: AbortSignal, count = 8): Promise<SearchResult[]> {
-	const url = new URL(BRAVE_SEARCH_URL);
-	url.searchParams.set("q", query);
-	url.searchParams.set("count", String(count));
+type SearchDeps = Pick<WebDeps, "fetch">;
+
+function timed(signal?: AbortSignal): AbortSignal {
 	const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
-	const response = await deps.fetch(url.href, {
-		headers: { Accept: "application/json", "X-Subscription-Token": key },
-		signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-	});
+	return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+function checkStatus(response: Response): void {
 	if (response.status === 401 || response.status === 403) throw new Error("The search key was rejected (check it in Settings)");
 	if (response.status === 429) throw new Error("Search rate limit reached; try again shortly");
 	if (!response.ok) throw new Error(`Search failed: ${response.status} ${response.statusText}`.trim());
-	const data = (await response.json()) as { web?: { results?: { title?: unknown; url?: unknown; description?: unknown }[] } };
-	return (data.web?.results ?? [])
+}
+
+const pick = (rows: unknown, map: (r: Record<string, unknown>) => SearchResult, count: number): SearchResult[] =>
+	(Array.isArray(rows) ? (rows as Record<string, unknown>[]) : [])
 		.slice(0, count)
-		.map((r) => ({ title: clean(r.title), url: typeof r.url === "string" ? r.url : "", snippet: clean(r.description) }))
+		.map(map)
 		.filter((r) => r.url);
+
+const link = (v: unknown) => (typeof v === "string" ? v : "");
+
+export async function braveSearch(query: string, key: string, deps: SearchDeps, signal?: AbortSignal, count = MAX_RESULTS): Promise<SearchResult[]> {
+	const url = new URL(BRAVE_SEARCH_URL);
+	url.searchParams.set("q", query);
+	url.searchParams.set("count", String(count));
+	const response = await deps.fetch(url.href, { headers: { Accept: "application/json", "X-Subscription-Token": key }, signal: timed(signal) });
+	checkStatus(response);
+	const data = (await response.json()) as { web?: { results?: unknown } };
+	return pick(data.web?.results, (r) => ({ title: clean(r.title), url: link(r.url), snippet: clean(r.description) }), count);
+}
+
+export async function searxngSearch(query: string, baseUrl: string | undefined, deps: SearchDeps, signal?: AbortSignal, count = MAX_RESULTS): Promise<SearchResult[]> {
+	const base = validSearxngUrl(baseUrl ?? DEFAULT_SEARXNG_URL);
+	if (!base) throw new Error("The SearXNG address is not a valid http(s) URL");
+	const url = new URL(`${base.href.replace(/\/+$/, "")}/search`);
+	url.searchParams.set("q", query);
+	url.searchParams.set("format", "json");
+	// Allowed to reach the local network, but only its own origin.
+	if (!isSearxngOrigin(url.href, base.href)) throw new Error("Refusing to search outside the SearXNG address");
+	let response: Response;
+	try {
+		response = await deps.fetch(url.href, { redirect: "manual", headers: { Accept: "application/json", "User-Agent": "Winku/1.0 (desktop assistant)" }, signal: timed(signal) });
+	} catch (error) {
+		if (signal?.aborted) throw error;
+		const reason = error instanceof Error && error.name === "TimeoutError" ? "took too long to answer" : "could not be reached";
+		throw new Error(`SearXNG at ${base.origin} ${reason}. Is it running?`);
+	}
+	if (response.status >= 300 && response.status < 400) {
+		await response.body?.cancel().catch(() => {});
+		throw new Error(`SearXNG at ${base.origin} answered with a redirect (${response.status}); check the address`);
+	}
+	if (response.status === 403)
+		throw new Error("SearXNG refused the request. Enable the json format: add json under search.formats in its settings.yml, then restart it.");
+	if (response.status === 429) throw new Error("Search rate limit reached; try again shortly");
+	if (!response.ok) throw new Error(`Search failed: ${response.status} ${response.statusText}`.trim());
+	let data: { results?: unknown };
+	try {
+		data = (await response.json()) as { results?: unknown };
+	} catch {
+		throw new Error("SearXNG did not answer with JSON; enable the json format under search.formats in its settings.yml");
+	}
+	return pick(data.results, (r) => ({ title: clean(r.title), url: link(r.url), snippet: clean(r.content) }), count);
+}
+
+async function postJson(url: string, headers: Record<string, string>, body: unknown, deps: SearchDeps, signal?: AbortSignal): Promise<unknown> {
+	const response = await deps.fetch(url, {
+		method: "POST",
+		headers: { Accept: "application/json", "Content-Type": "application/json", ...headers },
+		body: JSON.stringify(body),
+		signal: timed(signal),
+	});
+	checkStatus(response);
+	return response.json();
+}
+
+export const TAVILY_SEARCH_URL = "https://api.tavily.com/search";
+export const EXA_SEARCH_URL = "https://api.exa.ai/search";
+export const SERPER_SEARCH_URL = "https://google.serper.dev/search";
+
+export async function tavilySearch(query: string, key: string, deps: SearchDeps, signal?: AbortSignal, count = MAX_RESULTS): Promise<SearchResult[]> {
+	const data = (await postJson(TAVILY_SEARCH_URL, { Authorization: `Bearer ${key}` }, { query, max_results: count }, deps, signal)) as { results?: unknown };
+	return pick(data.results, (r) => ({ title: clean(r.title), url: link(r.url), snippet: clean(r.content) }), count);
+}
+
+export async function exaSearch(query: string, key: string, deps: SearchDeps, signal?: AbortSignal, count = MAX_RESULTS): Promise<SearchResult[]> {
+	const body = { query, numResults: count, contents: { text: { maxCharacters: 300 } } };
+	const data = (await postJson(EXA_SEARCH_URL, { "x-api-key": key }, body, deps, signal)) as { results?: unknown };
+	return pick(data.results, (r) => ({ title: clean(r.title), url: link(r.url), snippet: clean(r.text) }), count);
+}
+
+export async function serperSearch(query: string, key: string, deps: SearchDeps, signal?: AbortSignal, count = MAX_RESULTS): Promise<SearchResult[]> {
+	const data = (await postJson(SERPER_SEARCH_URL, { "X-API-KEY": key }, { q: query, num: count }, deps, signal)) as { organic?: unknown };
+	return pick(data.organic, (r) => ({ title: clean(r.title), url: link(r.link), snippet: clean(r.snippet) }), count);
+}
+
+/** Run the chosen provider. Throws when it isn't set up. */
+export async function runSearch(query: string, setup: SearchSetup | undefined, deps: SearchDeps, signal?: AbortSignal): Promise<SearchResult[]> {
+	if (!setup || setup.provider === "off") throw new Error("Web search is turned off (Settings > Tools > Web search)");
+	if (setup.provider === "searxng") return searxngSearch(query, setup.searxngUrl, deps, signal);
+	if (!setup.key) throw new Error("Web search is not set up (no search key)");
+	switch (setup.provider) {
+		case "brave":
+			return braveSearch(query, setup.key, deps, signal);
+		case "tavily":
+			return tavilySearch(query, setup.key, deps, signal);
+		case "exa":
+			return exaSearch(query, setup.key, deps, signal);
+		case "serper":
+			return serperSearch(query, setup.key, deps, signal);
+		default:
+			throw new Error("Web search is not set up");
+	}
 }
 
 export function formatResults(results: SearchResult[]): string {
@@ -323,7 +464,7 @@ export function formatResults(results: SearchResult[]): string {
 	return results.map((r, i) => `${i + 1}. ${r.title || r.url}\n   ${r.url}${r.snippet ? `\n   ${r.snippet}` : ""}`).join("\n\n");
 }
 
-export function webSearchTool(key: () => string | undefined, deps: Pick<WebDeps, "fetch"> = defaultWebDeps) {
+export function webSearchTool(search: () => SearchSetup | undefined, deps: SearchDeps = defaultWebDeps) {
 	return defineTool({
 		name: "web_search",
 		label: "Search the web",
@@ -332,9 +473,7 @@ export function webSearchTool(key: () => string | undefined, deps: Pick<WebDeps,
 			query: Type.String({ description: "What to search for" }),
 		}),
 		async execute(_id, params, signal) {
-			const apiKey = key();
-			if (!apiKey) throw new Error("Web search is not set up (no search key)");
-			const results = await braveSearch(params.query, apiKey, deps, signal);
+			const results = await runSearch(params.query, search(), deps, signal);
 			return { content: [{ type: "text", text: formatResults(results) }], details: undefined };
 		},
 	});

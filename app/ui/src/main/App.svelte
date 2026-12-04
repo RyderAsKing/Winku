@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The main window: a fixed stage with the pill in one corner (see stage.ts). The pill opens
 	// into the bar in place, and replies show in a bubble under it, or over it low on the screen.
+	import { untrack } from "svelte";
 	import { cubicIn } from "svelte/easing";
 	import { fly } from "svelte/transition";
 	import { ms, pop } from "../lib/motion.ts";
@@ -16,7 +17,7 @@
 	import Meta from "./Meta.svelte";
 	import HotkeyHints from "./HotkeyHints.svelte";
 	import ReplyBubble from "./ReplyBubble.svelte";
-	import { barWidth, GAP, headHeight, type HairRoom, NO_HAIR, sideFor, STRIP, stageSize, stripFor, wideReasons } from "./stage.ts";
+	import { AUTO_FOLD_MS, barWidth, GAP, headHeight, type HairRoom, NO_HAIR, sideFor, STRIP, stageSize, stripFor, wideReasons } from "./stage.ts";
 	import { MainState } from "./state.svelte.ts";
 	import TranscriptList from "./TranscriptList.svelte";
 	import Visual from "./Visual.svelte";
@@ -88,6 +89,23 @@
 		),
 	);
 
+	// Near a screen edge the open bar can flip to the pill's other side (a new corner of the
+	// stage). Instead of jumping there, it grows out of the pill again on the new side, as when it
+	// opens, and the bubble pops in again. Reduced motion skips both (no transitions).
+	const corner = $derived(`${app.layout.alignRight}:${app.layout.above}`);
+	let regrow = $state(false);
+	let lastCorner = "";
+	$effect(() => {
+		const now = corner;
+		if (lastCorner && now !== lastCorner && ms(1) && untrack(() => barOpen)) {
+			regrow = true;
+			// Two frames: one drawn at the pill's width with transitions off (Head), then the open
+			// transition grows it.
+			requestAnimationFrame(() => requestAnimationFrame(() => (regrow = false)));
+		}
+		lastCorner = now;
+	});
+
 	// Loops (pulse, bounce) run while anything is showing or happening, not on the idle pill.
 	$effect(() => {
 		app.eyes.setBarVisible(barOpen || app.bubbleOpen || app.listening || app.busy || app.speaking);
@@ -131,13 +149,14 @@
 		// The strip's pills leave at once, so there is nothing to wait for there.
 		const shrinking = same && sent !== null && (next.headW < sent.headW || next.bubbleH < sent.bubbleH || next.bubbleW < sent.bubbleW);
 		const shorter = same && sent !== null && next.headH < sent.headH;
-		// Narrowing after scrolling back takes 260 ms; closing the bar, less.
-		if (shrinking) shrinkTimer = setTimeout(() => send(next), next.bubbleW < (sent?.bubbleW ?? 0) || next.headW < (sent?.headW ?? 0) ? 280 : 240);
+		// Narrowing after scrolling back takes 260 ms; closing the bar, less; an auto-collapse, more.
+		const wait = app.folding ? AUTO_FOLD_MS + 40 : next.bubbleW < (sent?.bubbleW ?? 0) || next.headW < (sent?.headW ?? 0) ? 280 : 240;
+		if (shrinking) shrinkTimer = setTimeout(() => send(next), wait);
 		else if (shorter && sent) {
 			// The bar is getting shorter and the bubble moves up with it at once: give the bubble
 			// its new place now, and keep the bar's old outline until it has finished shrinking.
 			send(next, sent.headH);
-			shrinkTimer = setTimeout(() => send(next), 240);
+			shrinkTimer = setTimeout(() => send(next), app.folding ? AUTO_FOLD_MS + 40 : 240);
 		} else send(next);
 	});
 
@@ -162,7 +181,17 @@
 </script>
 
 <!-- Any of these over Winku keeps the open bar from folding away when idle. -->
-<svelte:window {onkeydown} {onblur} onpointermove={() => app.nudge()} onpointerdown={() => app.nudge()} onwheel={() => app.nudge()} oninput={() => app.nudge()} />
+<!-- Nothing in the bar is draggable: a press-and-drag on the message (selected text, a link in
+     the reply) would lift a ghost copy of it off the bar. Files dropped in from outside still land. -->
+<svelte:window
+	{onkeydown}
+	{onblur}
+	onpointermove={() => app.nudge()}
+	onpointerdown={() => app.nudge()}
+	onwheel={() => app.nudge()}
+	oninput={() => app.nudge()}
+	ondragstart={(event) => event.preventDefault()}
+/>
 
 <div class="root" class:framed>
 	<div
@@ -179,7 +208,7 @@
 		style:--bar-w="{d.barW}px"
 		style:--hair-in="{hairIn}px"
 	>
-		<Head {app} open={barOpen} height={headH} width={barW} />
+		<Head {app} open={barOpen} height={headH} width={regrow ? d.pillW : barW} {regrow} />
 		{#if showHair}
 			<div class="hair-anchor" style:width="{d.pillW}px" style:height="{d.pillH}px">
 				<Hair kind={faceState.hair} pillW={d.pillW} colour={colours.hair} open={barOpen} />
@@ -195,6 +224,7 @@
 			<div class="strip" bind:offsetWidth={stripW}><Meta {app} look="pills" /></div>
 		{/if}
 
+		{#key corner}
 		{#if showBubble}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<div
@@ -204,8 +234,8 @@
 				onclick={onBubbleClick}
 				onpointerenter={() => app.holdBubble(true)}
 				onpointerleave={() => app.holdBubble(false)}
-				in:pop={{ y: above ? 10 : -10, duration: 280, delay: open ? 40 : 0 }}
-				out:fly={{ y: above ? 4 : -4, duration: ms(140), easing: cubicIn }}
+				in:pop|global={{ y: above ? 10 : -10, duration: 280, delay: open ? 40 : 0 }}
+				out:fly={{ y: above ? 4 : -4, duration: regrow ? 0 : ms(140), easing: cubicIn }}
 			>
 				{#if showChips}
 					<div class="chips" bind:offsetHeight={chipsH}>
@@ -232,6 +262,7 @@
 				{/if}
 			</div>
 		{/if}
+		{/key}
 
 		<!-- Over the bubble, not in its column: the chat keeps its size while the hints show. -->
 		{#if showHints && app.settings}
@@ -251,7 +282,9 @@
 	:global(html),
 	:global(body) {
 		background: transparent;
-		overflow: hidden;
+		/* clip, not hidden: a hidden page can still be scrolled, and dragging a text selection
+		   past the edge would auto-scroll it, sliding the bar inside the window. */
+		overflow: clip;
 	}
 	.root {
 		width: 100%;

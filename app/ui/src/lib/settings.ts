@@ -18,6 +18,8 @@ export interface Hotkeys {
 
 export type EyeSize = "small" | "medium" | "large";
 
+export type SearchProvider = "searxng" | "brave" | "tavily" | "exa" | "serper" | "off";
+
 export interface Settings {
 	version: 1;
 	provider: ProviderConfig | null;
@@ -45,6 +47,10 @@ export interface Settings {
 		eyeColour: EyeColourId;
 		/** `#RRGGBB`, used when `eyeColour` is custom. */
 		customColour: string;
+		/** Fold the open bar to the pill after `collapseSeconds` with nothing happening (SPEC §3). */
+		autoCollapse: boolean;
+		/** 5–1800. */
+		collapseSeconds: number;
 	};
 	/** Settings > Appearance (SPEC §4): hair, mustache, beard, lashes and brows with their colours. */
 	appearance: Appearance;
@@ -66,6 +72,8 @@ export interface Settings {
 		say: SpeechLength;
 		listeningPaused: boolean;
 	};
+	/** Web search (SPEC §7): the provider and where a SearXNG instance lives. Keys never come here. */
+	search: { provider: SearchProvider; searxngUrl: string };
 	memory: {
 		/** Bring related notes along with each message (SPEC §9 Recall). */
 		recall: boolean;

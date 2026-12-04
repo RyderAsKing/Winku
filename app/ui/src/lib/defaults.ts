@@ -64,6 +64,7 @@ export function defaultSettings(): Settings {
 		leaderKey: null,
 		eyes: { hidden: false, size: "small", positions: {}, autoCollapse: true, collapseSeconds: 30 },
 		voice: { stt: "moonshine-base", tts: "supertonic", ttsVoice: 5, ttsSteps: 8, ttsSpeed: 1.05, osVoice: null, inputDevice: null, outputDevice: null, reply: "mirror", say: "enough", listeningPaused: false },
+		search: { provider: "off", searxngUrl: "http://localhost:8080" },
 		memory: { recall: true, tidy: true },
 		updates: "auto",
 		launchAtLogin: true,

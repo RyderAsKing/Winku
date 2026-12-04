@@ -30,7 +30,7 @@
 		width: 16px;
 		height: 16px;
 		border-radius: 50%;
-		background: #e7e9ee;
+		background: var(--knob, #e7e9ee);
 		box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
 		transition: translate 180ms cubic-bezier(0.22, 1, 0.36, 1);
 	}

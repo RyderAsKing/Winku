@@ -47,8 +47,11 @@ export function themeOf(id: string | undefined | null): ThemeId {
 
 /** The CSS variables a theme sets on <html>. Midnight sets none: theme.css holds its values. */
 export function themeVars(id: ThemeId): Record<string, string> {
-	if (id === "midnight") return {};
-	const t = THEMES[id];
+	return id === "midnight" ? {} : specVars(THEMES[id]);
+}
+
+/** Every variable of a theme spec, Midnight's too. */
+function specVars(t: ThemeSpec): Record<string, string> {
 	const ink = t.light ? "0 0 0" : "255 255 255";
 	return {
 		"--face-hi": t.hi,
@@ -76,11 +79,44 @@ export function themeVars(id: ThemeId): Record<string, string> {
 	};
 }
 
-/** Inline style text for one theme, to preview it beside others (the gallery). */
-export function themeStyle(id: ThemeId): string {
-	return Object.entries(themeVars(id))
+/**
+ * Inline style text for one theme, to preview it beside others (the gallery) or inside a page
+ * that has a different palette (Settings' pill previews). `explicit` also spells out Midnight's
+ * values, which otherwise come from theme.css and would be lost on a light page.
+ */
+export function themeStyle(id: ThemeId, explicit = false): string {
+	return Object.entries(explicit ? specVars(THEMES[id]) : themeVars(id))
 		.map(([k, v]) => `${k}:${v}`)
 		.join(";");
+}
+
+// ── Settings and History: the OS colour scheme, not Winku's theme (SPEC §4) ──
+
+/** The light palette of Settings and History, with the same structure as a theme. */
+export const SYSTEM_LIGHT: ThemeSpec = {
+	label: "Light",
+	light: true,
+	hi: "#fbfcfd",
+	lo: "#e6e9ee",
+	panel: "#f5f6f8",
+	raised: "#ffffff",
+	text: "#16181d",
+	muted: "#4a505c",
+	faint: "#5b6270",
+	accent: "#0a6b74",
+	onAccent: "#ffffff",
+	error: "#b3261e",
+	rim: "rgb(20 30 50 / 0.16)",
+};
+
+/**
+ * The variables Settings and History set on <html> for the OS scheme. Dark sets none (theme.css and
+ * each page's own tuning are the dark palette); light sets the light palette, which overrides that
+ * tuning (inline styles win).
+ */
+export function systemVars(dark: boolean): Record<string, string> {
+	if (dark) return {};
+	return { ...specVars(SYSTEM_LIGHT), "--line": "rgb(0 0 0 / 0.1)", "--line-strong": "rgb(0 0 0 / 0.2)", "--knob": "#ffffff" };
 }
 
 // ── colour maths ──

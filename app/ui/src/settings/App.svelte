@@ -38,7 +38,7 @@
 	import Switch from "../lib/Switch.svelte";
 	import { duplicates } from "../lib/hotkey.ts";
 	import "../lib/theme.css";
-	import { applyAppearance } from "../lib/appearance.svelte.ts";
+	import { applyFaceTheme, followSystemScheme } from "../lib/appearance.svelte.ts";
 	import LookPicker from "../lib/eyes/LookPicker.svelte";
 	import { defaultSettings } from "../lib/defaults.ts";
 	import type { SearchProvider, Settings } from "../lib/settings.ts";
@@ -76,8 +76,9 @@
 	const ALL_LEVELS: ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 	let settings = $state<Settings | null>(null);
-	// The theme applies to this window too, live.
-	$effect(() => applyAppearance(settings?.eyes));
+	// The page follows the OS scheme; Winku's theme shows only in the pill previews (SPEC §4).
+	$effect(() => followSystemScheme());
+	$effect(() => applyFaceTheme(settings?.eyes));
 	let hasKey = $state(false);
 	let providers: ProviderInfo[] = $state([]);
 	let models: ModelInfo[] = $state([]);

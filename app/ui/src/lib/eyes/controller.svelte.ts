@@ -1,10 +1,9 @@
 // Decides what the eyes show. Activity comes from the engine and hotkeys; moods and the
 // cleared look are short transients; sleep comes from inactivity.
 //
-// Motion budget (SPEC §4). Battery saver: continuous loops and idle blinks/glances run only while
-// the bar is showing; with the bar hidden or the eyes asleep everything is still, so the resting
-// pill costs nothing. Lively (the default) also runs the idle blink, glance and a rare
-// micro-emotion on the resting pill, follows the pointer and glances at the caret. All of it
+// Motion budget (SPEC §4). Continuous loops run only while the bar is showing. The resting pill
+// also runs the idle blink, glance and a rare micro-emotion, follows the pointer and glances at
+// the caret (always on: the app passes `effects: "lively"`; "saver" is kept for tests). All of it
 // is one-off timers, never loops, and off while asleep, hidden, under a fullscreen app or with
 // reduced motion. One-off reactions (noted, yawn, wipe) always play because they mark events.
 import { untrack } from "svelte";

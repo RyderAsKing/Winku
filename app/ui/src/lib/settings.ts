@@ -1,4 +1,5 @@
 // Mirror of app/src-tauri/src/settings.rs. Keep the two in sync; docs/ARCHITECTURE.md has the schema.
+import type { Appearance, EyeColourId, ThemeId } from "./appearance.ts";
 import type { ActionSpec, ModelChoice, ProviderConfig, SpeechLength } from "../../../../engine/src/protocol.ts";
 
 export type ReplyMode = "mirror" | "always_voice" | "always_text";
@@ -16,7 +17,8 @@ export interface Hotkeys {
 }
 
 export type EyeSize = "small" | "medium" | "large";
-export type EyeEffects = "lively" | "saver";
+
+export type SearchProvider = "searxng" | "brave" | "tavily" | "exa" | "serper" | "off";
 
 export interface Settings {
 	version: 1;
@@ -39,13 +41,19 @@ export interface Settings {
 		hidden: boolean;
 		size: EyeSize;
 		positions: Record<string, { x: number; y: number }>;
-		/** Lively: idle blinks while the bar is hidden, pointer and caret gaze. Saver: still when hidden. */
-		effects: EyeEffects;
-		/** Lively only: the gaze eases toward the pointer. */
-		followPointer: boolean;
-		/** Lively only, Windows: glance at the caret while typing in another app. */
-		lookAtTyping: boolean;
+		/** Face theme (SPEC §4): midnight is today's dark look. */
+		theme: ThemeId;
+		/** Resting eye colour: by thinking level, a fixed colour or `custom`. */
+		eyeColour: EyeColourId;
+		/** `#RRGGBB`, used when `eyeColour` is custom. */
+		customColour: string;
+		/** Fold the open bar to the pill after `collapseSeconds` with nothing happening (SPEC §3). */
+		autoCollapse: boolean;
+		/** 5–1800. */
+		collapseSeconds: number;
 	};
+	/** Settings > Appearance (SPEC §4): hair, mustache, beard, lashes and brows with their colours. */
+	appearance: Appearance;
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";
 		tts: "os" | "supertonic";
@@ -64,6 +72,8 @@ export interface Settings {
 		say: SpeechLength;
 		listeningPaused: boolean;
 	};
+	/** Web search (SPEC §7): the provider and where a SearXNG instance lives. Keys never come here. */
+	search: { provider: SearchProvider; searxngUrl: string };
 	memory: {
 		/** Bring related notes along with each message (SPEC §9 Recall). */
 		recall: boolean;

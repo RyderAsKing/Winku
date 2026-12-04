@@ -15,5 +15,5 @@ Only the latest release gets fixes. Winku updates itself, so most people are on 
 ## In scope
 
 - A web page, file, clipboard entry or other content that gets Winku to run a tool the user didn't ask for, or to get around "Ask before running".
-- API keys leaving Windows Credential Manager, or anything leaving the machine except for the chosen model provider and Brave Search.
+- API keys leaving Windows Credential Manager, or anything leaving the machine except for the chosen model provider and the chosen search provider (your SearXNG, Brave Search, Tavily, Exa or Serper).
 - An update that installs without a valid signature.

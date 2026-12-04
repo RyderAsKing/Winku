@@ -4,8 +4,7 @@
 //! One thread, asleep on a condvar unless there is something to read. It reads the caret a few
 //! times a second, and only for `TYPING_MS` after a key press that `hint` saw through Raw Input.
 //! Events go out only when the position moved by `MIN_MOVE` or more. Nothing runs while the
-//! setting is off or Battery saver is on, the eyes are hidden or asleep (the UI says so through
-//! `eyes_awake`), or a fullscreen app has focus. No UI Automation anywhere (ARCHITECTURE
+//! eyes are hidden or asleep (the UI says so through `eyes_awake`), or a fullscreen app has focus. No UI Automation anywhere (ARCHITECTURE
 //! "Chromium cost").
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -33,10 +32,9 @@ fn now_ms() -> u64 {
     START.get_or_init(Instant::now).elapsed().as_millis() as u64 + 1
 }
 
-/// Whether the caret glance is live for these settings (Lively, shown, switched on, Windows).
+/// Whether the caret glance is live for these settings: the eyes shown, on Windows.
 pub fn caret_for(settings: &Settings) -> bool {
-    let eyes = &settings.eyes;
-    eyes.lively() && eyes.look_at_typing && cfg!(windows)
+    !settings.eyes.hidden && cfg!(windows)
 }
 
 /// Applies the settings; called at start and whenever they change.
@@ -168,12 +166,6 @@ mod tests {
     fn caret_glance_follows_the_settings() {
         let mut s = Settings::default();
         assert_eq!(caret_for(&s), cfg!(windows));
-        s.eyes.look_at_typing = false;
-        assert!(!caret_for(&s));
-        s.eyes.look_at_typing = true;
-        s.eyes.effects = "saver".into();
-        assert!(!caret_for(&s));
-        s.eyes.effects = "lively".into();
         s.eyes.hidden = true;
         assert!(!caret_for(&s));
     }

@@ -9,7 +9,9 @@ import type {
 } from "../../../../engine/src/protocol.ts";
 import { pathsText, toAttachment } from "../lib/dropimage.ts";
 import { EyeController } from "../lib/eyes/controller.svelte.ts";
-import { lidFor, saysThanks, TINTS } from "../lib/eyes/look.ts";
+import { applyAppearance } from "../lib/appearance.svelte.ts";
+import { restingTint } from "../lib/appearance.ts";
+import { lidFor, saysThanks } from "../lib/eyes/look.ts";
 import type { Settings } from "../lib/settings.ts";
 import {
 	type DownloadProgress,
@@ -29,7 +31,7 @@ import {
 import { shouldSpeak, speakable } from "../lib/speech.ts";
 import type { Layout } from "../lib/shell.ts";
 import { isWebLink, type KeyPress, placeVisual, replaceInTranscript, type ReplyVisual, type VisualHandlers, winkuKey } from "./visuals.ts";
-import { bubbleLinger, DEFAULT_LAYOUT, IDLE_CLOSE_MS, type Dims, type Drawn, dimsFor, STRIP, shapesFor, stageSize } from "./stage.ts";
+import { AUTO_FOLD_MS, bubbleLinger, collapseAfter, DEFAULT_LAYOUT, mayCollapse, type Dims, type Drawn, dimsFor, STRIP, shapesFor, sideFor, stageSize, stripFor } from "./stage.ts";
 
 export interface LiveTool {
 	toolCallId: string;
@@ -113,6 +115,8 @@ export class MainState {
 	settings: Settings | null = $state(null);
 	hasKey = $state(false);
 	mode: WindowMode = $state("pill");
+	/** An auto-collapse fold is playing: slower close, and the eyes settle. */
+	folding = $state(false);
 	ready: ReadyInfo | null = $state(null);
 	contextPercent: number | null = $state(null);
 	reply: Reply | null = $state(null);
@@ -175,7 +179,7 @@ export class MainState {
 	/** The current reply holds a visual: its bubble is Wide and stays until dismissed (SPEC §3). */
 	readonly holdsVisual: boolean = $derived((this.reply?.visuals?.length ?? 0) > 0);
 	readonly thinking: ThinkingLevel = $derived(this.ready?.thinking ?? this.settings?.main?.thinking ?? "medium");
-	readonly tint: string = $derived(TINTS[this.thinking]);
+	readonly tint: string = $derived(restingTint(this.thinking, this.settings?.eyes.eyeColour, this.settings?.eyes.customColour));
 	readonly lid: number = $derived(lidFor(this.contextPercent));
 	readonly dims: Dims = $derived(dimsFor(this.settings?.eyes.size, typeof screen === "undefined" ? Infinity : screen.availWidth));
 	/** The conversation before the current reply: what scrolling back in the bubble shows. */
@@ -198,6 +202,7 @@ export class MainState {
 	#bubbleTimer: ReturnType<typeof setTimeout> | undefined;
 	#bubbleHeld = false;
 	#idleTimer: ReturnType<typeof setTimeout> | undefined;
+	#foldTimer: ReturnType<typeof setTimeout> | undefined;
 	#dictationTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Last draft state told to the shell: due tasks wait while the message box has text. */
 	#draft = false;
@@ -229,6 +234,7 @@ export class MainState {
 		this.hasKey = hasKey;
 		this.settings = settings;
 		this.#applyEyeEffects(settings);
+		applyAppearance(settings);
 		const layout = await shell.windowLayout().catch(() => null);
 		if (layout) this.layout = layout;
 	}
@@ -237,6 +243,8 @@ export class MainState {
 
 	async summon() {
 		this.eyes.touch();
+		clearTimeout(this.#foldTimer);
+		this.folding = false;
 		if (this.mode === "pill") await this.#setMode("bar");
 		this.focusTick += 1;
 	}
@@ -276,22 +284,40 @@ export class MainState {
 		this.#armIdle();
 	}
 
-	/** The open bar folds to the pill after IDLE_CLOSE_MS with nothing happening. A reply,
-	 * speech, talking, the Connect form or the pointer on the bubble holds it open. */
+	/** Auto-collapse (SPEC §3): the open bar folds to the pill after the set minutes with nothing
+	 * happening. A reply, speech, talking, the Connect form, the pointer on the bubble or unsent
+	 * text holds it open, and the countdown starts over. */
 	#armIdle() {
 		clearTimeout(this.#idleTimer);
-		if (this.mode === "pill") return;
+		const after = collapseAfter(this.settings?.eyes);
+		if (this.mode === "pill" || after === null) return;
 		this.#idleTimer = setTimeout(() => {
 			if (this.mode === "pill") return;
-			if (this.busy || this.speaking || this.listening || this.needsConnect || this.#bubbleHeld) return this.#armIdle();
-			void this.#fold();
-		}, IDLE_CLOSE_MS);
+			if (!this.#mayCollapse()) return this.#armIdle();
+			void this.#autoFold();
+		}, after);
+	}
+
+	#mayCollapse(): boolean {
+		return mayCollapse({ busy: this.busy, speaking: this.speaking, listening: this.listening, needsConnect: this.needsConnect, bubbleHeld: this.#bubbleHeld, draft: this.#draft });
+	}
+
+	/** The gentle fold: `folding` slows the bar's close and has the eyes settle (Head.svelte). */
+	async #autoFold() {
+		clearTimeout(this.#foldTimer);
+		this.folding = true;
+		this.#foldTimer = setTimeout(() => {
+			this.folding = false;
+		}, AUTO_FOLD_MS + 200);
+		await this.#fold();
 	}
 
 	/** The window is the stage around the pill; tell the shell what is drawn on it. */
 	async reportShape(dims: Dims, drawn: Drawn) {
-		const stage = stageSize(dims);
-		const layout = await shell.windowShape(stage.w, stage.h, STRIP, shapesFor(dims, this.layout, drawn)).catch(() => null);
+		const strip = stripFor(this.layout, drawn.hairRoom, dims.pillH);
+		const side = sideFor(drawn.hairRoom);
+		const stage = stageSize(dims, strip, side);
+		const layout = await shell.windowShape(stage.w, stage.h, strip, side, shapesFor(dims, this.layout, drawn)).catch(() => null);
 		if (layout && (layout.alignRight !== this.layout.alignRight || layout.above !== this.layout.above || (layout.room ?? true) !== (this.layout.room ?? true))) this.layout = layout;
 	}
 
@@ -315,7 +341,7 @@ export class MainState {
 		this.#armIdle();
 		clearTimeout(this.#bubbleTimer);
 		if (this.mode !== "pill" || !this.bubbleOpen || this.busy || this.speaking || this.#bubbleHeld) return;
-		const linger = bubbleLinger(this.reply?.text ?? "", { visual: this.holdsVisual });
+		const linger = bubbleLinger(this.reply?.text ?? "", { visual: this.holdsVisual }) ?? collapseAfter(this.settings?.eyes);
 		if (linger === null) return;
 		this.#bubbleTimer = setTimeout(() => {
 			this.bubbleOpen = false;
@@ -521,6 +547,7 @@ export class MainState {
 
 	async connected(settings: Settings) {
 		this.settings = settings;
+		applyAppearance(settings);
 		this.hasKey = await shell.secretPresent();
 		this.focusTick += 1;
 	}
@@ -528,13 +555,15 @@ export class MainState {
 	// ── incoming ──
 
 	#applyEyeEffects(settings: Settings) {
-		const { effects, followPointer, lookAtTyping, hidden } = settings.eyes;
-		this.eyes.configure({ effects, followPointer, lookAtTyping, hidden });
+		// Always lively (SPEC §4): no switches; the OS "reduce motion" setting and hiding still apply.
+		this.eyes.configure({ effects: "lively", followPointer: true, lookAtTyping: true, hidden: settings.eyes.hidden });
 	}
 
 	#onSettings(settings: Settings) {
 		this.settings = settings;
 		this.#applyEyeEffects(settings);
+		applyAppearance(settings);
+		this.#armIdle();
 		void shell.secretPresent().then((has) => {
 			this.hasKey = has;
 		});

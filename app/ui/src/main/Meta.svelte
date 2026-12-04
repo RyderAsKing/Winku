@@ -47,7 +47,7 @@
 	.level {
 		border: 0;
 		border-radius: 999px;
-		background: rgb(255 255 255 / 0.06);
+		background: rgb(var(--ink) / 0.06);
 		color: var(--muted);
 		padding: 3px 9px;
 		cursor: pointer;
@@ -74,7 +74,7 @@
 	.pills .level:not(:disabled):hover {
 		filter: none;
 		color: var(--text);
-		box-shadow: inset 0 0 0 32px rgb(255 255 255 / 0.07);
+		box-shadow: inset 0 0 0 32px rgb(var(--ink) / 0.07);
 	}
 	/* All in one pill: the meter, then the level as a soft chip inside it. */
 	.merged {

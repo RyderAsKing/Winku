@@ -505,6 +505,32 @@ export function createMockShell(): ShellImpl {
 					emit("settings_changed", settings);
 					setTimeout(ready, 50);
 					return structuredClone(settings) as T;
+				case "settings_reset": {
+					const d = defaultSettings();
+					const s = settings;
+					const scope = String(args?.scope);
+					const fields: Record<string, (keyof Settings)[]> = {
+						conversation: ["contextLimit", "compactionReserveTokens", "assistantStyle"],
+						tools: ["askBeforeRunning", "alwaysAllow"],
+						speech: ["voice"],
+						memory: ["memory"],
+						actions: ["actions"],
+						keys: ["hotkeys", "leaderKey"],
+						app: ["launchAtLogin", "updates"],
+					};
+					const thinking = <T extends { thinking: ThinkingLevel } | null | undefined>(m: T) => (m ? { ...m, thinking: "medium" as ThinkingLevel } : m);
+					if (scope === "all") settings = { ...d, provider: s.provider, main: thinking(s.main), quick: thinking(s.quick) };
+					else if (scope === "model") settings = { ...s, main: thinking(s.main), quick: thinking(s.quick) };
+					else if (scope === "eyes") settings = { ...s, eyes: { ...d.eyes, positions: s.eyes.positions } };
+					else if (fields[scope]) settings = { ...s, ...Object.fromEntries(fields[scope].map((k) => [k, d[k]])) };
+					else throw `unknown settings scope: ${scope}`;
+					emit("settings_changed", settings);
+					return structuredClone(settings) as T;
+				}
+				case "pill_reset_position":
+					settings = { ...settings, eyes: { ...settings.eyes, positions: {} } };
+					emit("settings_changed", settings);
+					return structuredClone(settings) as T;
 				case "secret_present":
 					return (args?.account === "search-api-key" ? hasSearchKey : hasKey) as T;
 				case "secret_set":

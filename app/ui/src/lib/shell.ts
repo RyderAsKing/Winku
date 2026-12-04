@@ -200,6 +200,10 @@ export const shell = {
 	respond: (response: EngineResponse) => invoke<void>("engine_respond", { response }),
 	settingsGet: () => invoke<Settings>("settings_get"),
 	settingsSet: (settings: Settings) => invoke<Settings>("settings_set", { settings }),
+	/** One Settings page ("model" … "app") or "all" back at its defaults; resolves to the new settings. */
+	settingsReset: (scope: string) => invoke<Settings>("settings_reset", { scope }),
+	/** Forgets the saved pill positions and moves the pill to its fresh-install spot. */
+	pillResetPosition: () => invoke<Settings>("pill_reset_position"),
 	secretSet: (apiKey: string, account?: SecretAccount) => invoke<void>("secret_set", { apiKey, account }),
 	secretClear: (account?: SecretAccount) => invoke<void>("secret_clear", { account }),
 	secretPresent: (account?: SecretAccount) => invoke<boolean>("secret_present", { account }),

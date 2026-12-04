@@ -441,6 +441,8 @@ struct View {
     /// Where the last bring left the pill. Settling a window still there keeps it off the edge
     /// snap, which would pull it away from the pointer.
     brought: Option<Rect>,
+    /// The shapes the UI last reported, logical px: the clip is rebuilt from them after a drag.
+    shapes: Vec<Shape>,
 }
 
 impl Default for WindowState {
@@ -714,21 +716,53 @@ pub fn set_shape(
     };
     view.layout = Some(layout);
     apply_view(&window, &mut view, &monitor)?;
-    if let Some(hwnd) = handle(&window) {
-        let s = monitor.scale;
-        let rects: Vec<crate::platform::RoundRect> = shapes
-            .iter()
-            .map(|r| crate::platform::RoundRect {
-                left: (r.x * s).floor() as i32,
-                top: (r.y * s).floor() as i32,
-                right: ((r.x + r.w) * s).ceil() as i32,
-                bottom: ((r.y + r.h) * s).ceil() as i32,
-                radius: (r.r * s).round() as i32,
-            })
-            .collect();
-        crate::platform::set_window_region(hwnd, &rects);
+    view.shapes = shapes.to_vec();
+    drop(view);
+    // Mid-drag the window has no clip (see `start_drag`); the drop puts it back.
+    if !state.dragging.load(Ordering::SeqCst) {
+        clip_to_shapes(&window, shapes, monitor.scale);
     }
     Ok(layout)
+}
+
+/// Clips the window to `shapes` (logical px). They are scaled by the DPI Windows gives the window
+/// itself, which follows where most of the window is and can differ from the monitor under the
+/// pill, since the transparent stage is much bigger than the pill; `fallback` when it is unknown.
+fn clip_to_shapes(window: &WebviewWindow, shapes: &[Shape], fallback: f64) {
+    let Some(hwnd) = handle(window) else { return };
+    let s = crate::platform::window_scale(hwnd).unwrap_or(fallback);
+    crate::platform::set_window_region(hwnd, &region_rects(shapes, s));
+}
+
+/// The shapes in window px at scale `s`, rounded outward so the edges are never cut.
+fn region_rects(shapes: &[Shape], s: f64) -> Vec<crate::platform::RoundRect> {
+    shapes
+        .iter()
+        .map(|r| crate::platform::RoundRect {
+            left: (r.x * s).floor() as i32,
+            top: (r.y * s).floor() as i32,
+            right: ((r.x + r.w) * s).ceil() as i32,
+            bottom: ((r.y + r.h) * s).ceil() as i32,
+            radius: (r.r * s).round() as i32,
+        })
+        .collect()
+}
+
+/// Puts the clip back from the last reported shapes (after a drag).
+fn reclip(app: &AppHandle) {
+    let Ok(window) = main_window(app) else { return };
+    let shapes = app.state::<WindowState>().view().shapes.clone();
+    if shapes.is_empty() {
+        return;
+    }
+    let fallback = window.scale_factor().unwrap_or(1.0);
+    clip_to_shapes(&window, &shapes, fallback);
+}
+
+/// The pill's centre on screen, physical px; None until it is placed.
+pub fn pill_centre(app: &AppHandle) -> Option<(f64, f64)> {
+    let anchor = app.state::<WindowState>().view().anchor?;
+    Some((anchor.x + anchor.w / 2.0, anchor.y + anchor.h / 2.0))
 }
 
 /// Which way things grow right now.
@@ -843,6 +877,12 @@ pub fn start_drag(app: &AppHandle) -> Result<(), String> {
     if state.dragging.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
+    // No clip while it moves. The clip is in window pixels, and crossing onto a monitor with
+    // another scale (or the big transparent stage crossing before the pill does) makes Windows
+    // resize the window for the new DPI: the old clip would then cut the pill out until the UI
+    // caught up, so it vanished and popped back. The rest of the stage is transparent, and the
+    // button is held, so nothing else can be clicked meanwhile.
+    crate::platform::set_window_region(hwnd, &[]);
     // A running bring glide sees `dragging` and stops; the drag decides where the pill rests.
     state.view().brought = None;
     // The pill sits in one corner of the window. Track that corner, so the pill stays under the
@@ -929,9 +969,11 @@ pub fn start_drag(app: &AppHandle) -> Result<(), String> {
                 .dragging
                 .store(false, Ordering::SeqCst);
             settle_pill(&handle);
+            reclip(&handle);
         };
         if app.run_on_main_thread(finish).is_err() {
             state.dragging.store(false, Ordering::SeqCst);
+            reclip(&app);
         }
     });
     Ok(())
@@ -1023,6 +1065,8 @@ fn settle_pill(app: &AppHandle) {
         emit_layout(app, next);
     }
     save_position(app, &all, anchor);
+    // On another monitor now, a fullscreen app may hide it, or stop hiding it.
+    crate::fullscreen::refresh(app);
 }
 
 fn emit_bring(app: &AppHandle, payload: serde_json::Value) {
@@ -1235,6 +1279,30 @@ pub fn open_page(app: &AppHandle, page: Page, section: Option<&str>) -> Result<(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_clip_scales_shapes_and_rounds_outward() {
+        let pill = Shape {
+            x: 10.0,
+            y: 5.0,
+            w: 92.0,
+            h: 56.0,
+            r: 28.0,
+        };
+        let at = |s| region_rects(&[pill], s)[0];
+        let one = at(1.0);
+        assert_eq!(
+            (one.left, one.top, one.right, one.bottom, one.radius),
+            (10, 5, 102, 61, 28)
+        );
+        // 150%: a window that moved to the other monitor gets a clip one and a half times as big.
+        let big = at(1.5);
+        assert_eq!(
+            (big.left, big.top, big.right, big.bottom, big.radius),
+            (15, 7, 153, 92, 42)
+        );
+    }
+
     use super::*;
 
     fn monitor(x: f64, y: f64, w: f64, h: f64, scale: f64) -> MonitorInfo {

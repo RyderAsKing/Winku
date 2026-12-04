@@ -45,6 +45,10 @@ export interface Settings {
 		eyeColour: EyeColourId;
 		/** `#RRGGBB`, used when `eyeColour` is custom. */
 		customColour: string;
+		/** Fold the open bar to the pill after `collapseSeconds` with nothing happening (SPEC §3). */
+		autoCollapse: boolean;
+		/** 5–1800. */
+		collapseSeconds: number;
 	};
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";

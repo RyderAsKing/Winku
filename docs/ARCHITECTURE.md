@@ -41,6 +41,8 @@ Defined in [`engine/src/protocol.ts`](../engine/src/protocol.ts), which is the s
 | `engine_respond` | `{ response: Response }` → `()` (answers a `permission` or `visual_show` Request) | 6 |
 | `settings_get` | `()` → `Settings` | 2 |
 | `settings_set` | `{ settings: Settings }` → `Settings`. Saves, re-registers hotkeys, sends `configure` if anything the engine uses changed. | 2 |
+| `settings_reset` | `{ scope: string }` → `Settings`. `scope` is a Settings page (`model`, `conversation`, `tools`, `speech`, `memory`, `actions`, `keys`, `eyes`, `app`) or `all`; resets it to defaults (provider and model ids always kept; `eyes` keeps pill positions; unknown fields kept), then does what `settings_set` does. Unknown scope rejects. | 2 |
+| `pill_reset_position` | → `Settings`. Clears `eyes.positions` and moves the pill to its fresh-install position. | 2 |
 | `secret_set` | `{ apiKey, account? }` → `()`. `account` is `"api-key"` (default, the provider key) or `"search-api-key"` (Brave Search). Stored in Credential Manager, then `configure` is re-sent. | 2, 6 |
 | `secret_clear` | `{ account? }` → `()` | 2, 6 |
 | `secret_present` | `{ account? }` → `boolean` | 2, 6 |
@@ -178,7 +180,9 @@ Owned by the shell (`app/src-tauri/src/settings.rs`); the TypeScript mirror is `
   "eyes": { "hidden": false, "size": "small", "positions": {},     // size: small | medium | large; positions keyed by monitor-layout signature
             "theme": "midnight",                                    // midnight | graphite | snow | ocean | rose | forest; unknown reads as midnight
             "eyeColour": "level",                                   // level | cyan | lime | amber | pink | violet | white | red | custom
-            "customColour": "#5EF6F0" },                            // #RRGGBB, used when eyeColour is custom; bad reads as default
+            "customColour": "#5EF6F0",                              // #RRGGBB, used when eyeColour is custom; bad reads as default
+            "autoCollapse": true,                                   // fold the open bar to the pill after collapseSeconds idle
+            "collapseSeconds": 30 },                                // 5-1800; out of range reads as 30
   "voice": { "stt": "moonshine-base", "tts": "supertonic", "ttsVoice": 5, "ttsSteps": 8, "ttsSpeed": 1.05, "osVoice": null, "reply": "mirror", "say": "enough", "listeningPaused": false },
   "memory": { "recall": true, "tidy": true },   // sent to the engine as memoryRecall / memoryTidy
   "updates": "auto",                      // "auto" | "notify" | "off"

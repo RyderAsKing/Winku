@@ -107,7 +107,6 @@ export const SYSTEM_LIGHT: ThemeSpec = {
 	onAccent: "#ffffff",
 	error: "#b3261e",
 	rim: "rgb(20 30 50 / 0.16)",
-	rimGlow: "rgb(255 255 255 / 0.6)",
 };
 
 /**

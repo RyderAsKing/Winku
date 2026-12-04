@@ -76,7 +76,6 @@
 	const ALL_LEVELS: ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 	let settings = $state<Settings | null>(null);
-	// The theme applies to this window too, live.
 	// The page follows the OS scheme; Winku's theme shows only in the pill previews (SPEC §4).
 	$effect(() => followSystemScheme());
 	$effect(() => applyFaceTheme(settings?.eyes));

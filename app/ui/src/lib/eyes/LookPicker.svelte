@@ -89,10 +89,6 @@
 		justify-content: center;
 		gap: 16px;
 		flex-wrap: wrap;
-		/* The theme's own panel, so the sample bubble shows as it will in the bar. */
-		padding: 14px;
-		border-radius: 14px;
-		background: var(--panel);
 	}
 	.pill {
 		display: grid;

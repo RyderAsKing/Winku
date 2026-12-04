@@ -132,7 +132,7 @@ export function createMockShell(): ShellImpl {
 	// ?left puts the pill on the left half of the screen, ?low in the lower part.
 	const layout = { alignRight: !params.has("left"), above: params.has("low"), room: !params.has("noroom") };
 	let hasKey = !params.has("connect");
-	let hasSearchKey = false;
+	const searchKeys = new Set<string>();
 	let extensions: ExtensionInfo[] = params.has("extension") ? [CLAUDE_CODE] : [];
 	let micTest: ReturnType<typeof setInterval> | null = null;
 	let micTestStop: ReturnType<typeof setTimeout> | null = null;
@@ -511,7 +511,7 @@ export function createMockShell(): ShellImpl {
 					const scope = String(args?.scope);
 					const fields: Record<string, (keyof Settings)[]> = {
 						conversation: ["contextLimit", "compactionReserveTokens", "assistantStyle"],
-						tools: ["askBeforeRunning", "alwaysAllow"],
+						tools: ["askBeforeRunning", "alwaysAllow", "search"],
 						speech: ["voice"],
 						memory: ["memory"],
 						actions: ["actions"],
@@ -532,15 +532,28 @@ export function createMockShell(): ShellImpl {
 					emit("settings_changed", settings);
 					return structuredClone(settings) as T;
 				case "secret_present":
-					return (args?.account === "search-api-key" ? hasSearchKey : hasKey) as T;
+					return (typeof args?.account === "string" && args.account !== "api-key" ? searchKeys.has(args.account) : hasKey) as T;
 				case "secret_set":
-					if (args?.account === "search-api-key") hasSearchKey = true;
+					if (typeof args?.account === "string" && args.account !== "api-key") searchKeys.add(args.account);
 					else hasKey = true;
 					return undefined as T;
 				case "secret_clear":
-					if (args?.account === "search-api-key") hasSearchKey = false;
+					if (typeof args?.account === "string" && args.account !== "api-key") searchKeys.delete(args.account);
 					else hasKey = false;
 					return undefined as T;
+				case "search_test": {
+					await new Promise((r) => setTimeout(r, 400));
+					const { provider, searxngUrl } = settings.search;
+					if (provider === "off") throw new Error("Web search is turned off (Settings > Tools > Web search)");
+					if (provider !== "searxng" && !searchKeys.has(provider === "brave" ? "search-api-key" : `search-key-${provider}`)) throw new Error("Web search is not set up (no search key)");
+					if (provider === "searxng" && searxngUrl.includes("9999")) throw new Error(`SearXNG at ${searxngUrl} could not be reached. Is it running?`);
+					const hits = [
+						{ title: "Winku, a desktop assistant", url: "https://example.com/winku", snippet: "An open source desktop assistant." },
+						{ title: "Open source assistants compared", url: "https://example.org/assistants", snippet: "A look at the field." },
+						{ title: "Getting started with SearXNG", url: "https://docs.searxng.org/", snippet: "Install guide." },
+					];
+					return { results: hits } as T;
+				}
 				case "engine_respond": {
 					const response = args?.response as { id: string; data?: { decision?: string } } | undefined;
 					if (response) pendingAsk?.(response.data?.decision ?? "deny");

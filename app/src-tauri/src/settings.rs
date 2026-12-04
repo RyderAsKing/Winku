@@ -41,6 +41,7 @@ pub struct Settings {
     pub eyes: Eyes,
     pub voice: Voice,
     pub memory: Memory,
+    pub search: Search,
     pub updates: String,
     pub launch_at_login: bool,
     #[serde(flatten)]
@@ -243,6 +244,61 @@ impl Default for Memory {
     }
 }
 
+/// Providers `web_search` can use (SPEC section 7, Web search).
+pub const SEARCH_PROVIDERS: [&str; 6] = ["searxng", "brave", "tavily", "exa", "serper", "off"];
+pub const DEFAULT_SEARXNG_URL: &str = "http://localhost:8080";
+
+/// Web search: which provider, and where a SearXNG instance lives. Keys stay in the credential
+/// store (secrets.rs), never here.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Search {
+    /// One of `SEARCH_PROVIDERS`; anything else reads as `off` (the default: none chosen).
+    pub provider: String,
+    /// Address of the SearXNG instance; anything but an http(s) URL reads as the default.
+    pub searxng_url: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for Search {
+    fn default() -> Self {
+        Self {
+            provider: "off".into(),
+            searxng_url: DEFAULT_SEARXNG_URL.into(),
+            extra: Extra::new(),
+        }
+    }
+}
+
+/// An http(s) URL with a host (no whitespace).
+fn is_http_url(url: &str) -> bool {
+    let Some(rest) = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))
+    else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority.rsplit('@').next().unwrap_or("");
+    !url.chars().any(char::is_whitespace) && !host.is_empty() && !host.starts_with(':')
+}
+
+impl Search {
+    pub fn normalize(&mut self) {
+        self.provider = self.provider.trim().to_lowercase();
+        if !SEARCH_PROVIDERS.contains(&self.provider.as_str()) {
+            self.provider = "off".into();
+        }
+        let url = self.searxng_url.trim();
+        self.searxng_url = if is_http_url(url) {
+            url.into()
+        } else {
+            DEFAULT_SEARXNG_URL.into()
+        };
+    }
+}
+
 /// Install updates automatically, except on macOS: there the app is signed ad hoc, so each
 /// update loses the permissions granted to the last build (docs/adr/0005-macos-unsigned-build.md),
 /// and the user should choose when that happens.
@@ -271,6 +327,7 @@ impl Default for Settings {
             eyes: Eyes::default(),
             voice: Voice::default(),
             memory: Memory::default(),
+            search: Search::default(),
             updates: DEFAULT_UPDATES.into(),
             launch_at_login: true,
             extra: Extra::new(),
@@ -439,6 +496,7 @@ impl Settings {
     /// action hotkeys, and voice choices the app knows.
     pub fn normalize(&mut self) {
         self.voice.normalize();
+        self.search.normalize();
         self.eyes.normalize();
         let defaults = default_actions();
         self.actions.truncate(5);
@@ -476,6 +534,7 @@ impl Settings {
             "defaultVoiceProfile": self.voice_profiles.default,
             "memoryRecall": self.memory.recall,
             "memoryTidy": self.memory.tidy,
+            "search": { "provider": self.search.provider, "searxngUrl": self.search.searxng_url },
         });
         if let Some(key) = api_key {
             message["apiKey"] = json!(key);
@@ -522,6 +581,13 @@ pub fn load(data_dir: &Path) -> Settings {
     match serde_json::from_str::<Settings>(&text) {
         Ok(mut settings) => {
             settings.normalize();
+            // Before the picker existed a saved Brave key meant Brave; otherwise none is chosen.
+            let has_search = serde_json::from_str::<Value>(&text)
+                .map(|v| v.get("search").is_some())
+                .unwrap_or(true);
+            upgrade_search(&mut settings, has_search, || {
+                crate::secrets::present(crate::secrets::Account::SearchApiKey)
+            });
             settings
         }
         Err(e) => {
@@ -529,6 +595,17 @@ pub fn load(data_dir: &Path) -> Settings {
             let _ = fs::rename(&file, data_dir.join(format!("{FILE_NAME}.bad")));
             Settings::default()
         }
+    }
+}
+
+/// A settings file written before `search` existed: Brave when its key is saved, else none.
+fn upgrade_search(
+    settings: &mut Settings,
+    has_search: bool,
+    brave_key_saved: impl FnOnce() -> bool,
+) {
+    if !has_search {
+        settings.search.provider = if brave_key_saved() { "brave" } else { "off" }.into();
     }
 }
 
@@ -607,6 +684,7 @@ pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
         "tools" => {
             s.ask_before_running = d.ask_before_running;
             s.always_allow = d.always_allow;
+            fresh!(search.extra);
         }
         "speech" => fresh!(voice.extra),
         "memory" => fresh!(memory.extra),
@@ -652,6 +730,7 @@ fn fresh_extras(to: &mut Settings, from: &Settings) {
     to.eyes.extra = from.eyes.extra.clone();
     to.voice.extra = from.voice.extra.clone();
     to.memory.extra = from.memory.extra.clone();
+    to.search.extra = from.search.extra.clone();
 }
 
 /// The loaded settings and where they live. Managed Tauri state.
@@ -1003,6 +1082,87 @@ mod tests {
     }
 
     #[test]
+    fn search_normalizes() {
+        let mut s = Settings::default();
+        assert_eq!(s.search.provider, "off");
+        assert_eq!(s.search.searxng_url, "http://localhost:8080");
+        s.search.provider = "Tavily".into();
+        s.search.searxng_url = " https://searx.example/ ".into();
+        s.normalize();
+        assert_eq!(s.search.provider, "tavily");
+        assert_eq!(s.search.searxng_url, "https://searx.example/");
+        s.search.provider = "bing".into();
+        s.normalize();
+        assert_eq!(s.search.provider, "off");
+        for bad in [
+            "",
+            "ftp://host",
+            "localhost:8080",
+            "http://",
+            "javascript:alert(1)",
+            "http://a b",
+        ] {
+            s.search.searxng_url = bad.into();
+            s.normalize();
+            assert_eq!(s.search.searxng_url, "http://localhost:8080", "{bad}");
+        }
+        s.search.searxng_url = "http://192.168.1.5:8888".into();
+        s.normalize();
+        assert_eq!(s.search.searxng_url, "http://192.168.1.5:8888");
+    }
+
+    #[test]
+    fn search_reads_camel_case_and_keeps_unknown_fields() {
+        let s: Settings = serde_json::from_str(
+            r#"{ "search": { "provider": "exa", "searxngUrl": "http://x:1", "future": 1 } }"#,
+        )
+        .unwrap();
+        assert_eq!(s.search.provider, "exa");
+        assert_eq!(s.search.searxng_url, "http://x:1");
+        let back = serde_json::to_value(&s).unwrap();
+        assert_eq!(back["search"]["searxngUrl"], "http://x:1");
+        assert_eq!(back["search"]["future"], 1);
+    }
+
+    #[test]
+    fn upgrade_picks_brave_only_without_search_and_with_a_key() {
+        let mut s = Settings::default();
+        upgrade_search(&mut s, false, || true);
+        assert_eq!(s.search.provider, "brave");
+        let mut s = Settings::default();
+        upgrade_search(&mut s, false, || false);
+        assert_eq!(s.search.provider, "off");
+        // A file that has `search` is left alone, and the key isn't even looked up.
+        let mut s = Settings::default();
+        s.search.provider = "searxng".into();
+        upgrade_search(&mut s, true, || panic!("must not read the key"));
+        assert_eq!(s.search.provider, "searxng");
+    }
+
+    #[test]
+    fn configure_carries_search_and_the_given_key() {
+        let mut settings = Settings::default();
+        settings.provider = Some(json!({ "kind": "catalog", "id": "openai" }));
+        settings.main = Some(ModelChoice {
+            id: "gpt".into(),
+            thinking: "medium".into(),
+            extra: Extra::new(),
+        });
+        settings.search.provider = "tavily".into();
+        let message = settings
+            .configure_command(Path::new("/d"), None, Some("tvly"))
+            .unwrap();
+        assert_eq!(
+            message["search"],
+            json!({ "provider": "tavily", "searxngUrl": "http://localhost:8080" })
+        );
+        assert_eq!(message["searchApiKey"], "tvly");
+        let before = settings.clone();
+        settings.search.searxng_url = "http://192.168.1.5:8888".into();
+        assert!(engine_relevant_changed(&before, &settings));
+    }
+
+    #[test]
     fn configure_needs_provider_and_main() {
         let mut settings = Settings::default();
         assert!(settings
@@ -1086,6 +1246,7 @@ mod tests {
         s.assistant_style = "dry".into();
         s.ask_before_running = true;
         s.always_allow = vec!["a".into()];
+        s.search.provider = "brave".into();
         s.voice.say = "full".into();
         s.voice.input_device = Some("mic".into());
         s.voice.extra.insert("future".into(), json!(1));
@@ -1133,6 +1294,7 @@ mod tests {
 
         let s = r("tools");
         assert!(!s.ask_before_running && s.always_allow.is_empty());
+        assert_eq!(s.search, d.search);
         assert_eq!(s.assistant_style, "dry");
 
         let s = r("speech");

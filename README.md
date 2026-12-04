@@ -16,7 +16,7 @@
 
 Press a key to type, or hold it to talk. Winku answers in text or out loud. It can look at the window you're using, run things for you, and rewrite selected text in place. It keeps one conversation going until you clear it.
 
-There is no account and no telemetry. Winku talks only to the model provider you choose and, if you add a key, Brave Search.
+There is no account and no telemetry. Winku talks only to the model provider you choose and the web search you choose: your own SearXNG (on this PC or your network), or, if you add a key, Brave Search, Tavily, Exa or Serper.
 
 > [!NOTE]
 > Winku is early: version 0.x, the Windows installer isn't code-signed yet, and the Mac app is unsigned and hasn't been tried on a real Mac. Expect rough edges, and please [report them](https://github.com/RyderAsKing/Winku/issues/new/choose).

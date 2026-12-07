@@ -18,7 +18,7 @@
 	import Meta from "./Meta.svelte";
 	import HotkeyHints from "./HotkeyHints.svelte";
 	import ReplyBubble from "./ReplyBubble.svelte";
-	import { AUTO_FOLD_MS, barWidth, GAP, headHeight, type HairRoom, NO_HAIR, sideFor, STRIP, stageSize, stripFor, wideReasons } from "./stage.ts";
+	import { AUTO_FOLD_MS, barWidth, GAP, hairNotch, headHeight, type HairRoom, NO_HAIR, sideFor, STRIP, stageSize, stripFor, wideReasons } from "./stage.ts";
 	import { MainState } from "./state.svelte.ts";
 	import TranscriptList from "./TranscriptList.svelte";
 	import Visual from "./Visual.svelte";
@@ -47,7 +47,6 @@
 	const barOpen = $derived(open || app.peek);
 	// A long message makes the bar taller; the bubble gives up that much room.
 	const headH = $derived(barOpen ? Math.min(headHeight(d, app.inputH), stage.h - strip - GAP - 120) : d.pillH);
-	const bubbleMax = $derived(d.bubbleMax - (headH - d.pillH));
 	const showReply = $derived(app.reply !== null && (open || app.bubbleOpen));
 	const showHints = $derived(app.hotkeyHints && app.settings !== null);
 	// Attachments float as pills of their own on the bubble's side of the bar. Once the message
@@ -65,8 +64,26 @@
 	const showBubble = $derived((open && (app.needsConnect || transcript || large)) || showReply || app.toast !== null || showChips);
 	const above = $derived(app.layout.above);
 	// Hair (an add-on) sits round the eyes, closed or open, and over the open bar where a lock
-	// falls onto it; not where the strip's pills or a bubble above the pill would be.
-	const showHair = $derived(faceState.hair !== "none" && !inStrip && !(above && showBubble));
+	// falls onto it; not where the strip's pills would be. A bubble below the pill covers hair that
+	// falls that far; under a bubble above it, the hair is drawn over the bubble's corner by the
+	// eyes (`notch`).
+	const showHair = $derived(faceState.hair !== "none" && !inStrip);
+	// What sits next to the bar keeps clear of that corner: the pills row and a toast on its own
+	// pad their eyes side; a bubble pads its bottom (past the pills row and its own 14 px) and
+	// gives up that room.
+	const notch = $derived(hairNotch(app.layout, hairRoom, d, headH));
+	const mainBubble = $derived((open && (app.needsConnect || large || transcript)) || showReply);
+	// Over a reply above the bar, the meter floats to the top of the stack, over the reply, rather
+	// than between the reply and the bar; with no reply it stays in the pills row by the bar.
+	const replyShown = $derived(showReply && !(open && (app.needsConnect || large || transcript)));
+	const metaOnTop = $derived(above && metaInRow && replyShown);
+	/** The pills row next to the bar: attachments, and the meter unless it is on top. */
+	const chipsRow = $derived(showChips && (attached || !metaOnTop));
+	let metaTopH = $state(0);
+	const notchPad = $derived(mainBubble ? Math.max(0, notch.h - (chipsRow ? chipsH + 6 : 0) - 14) : 0);
+	const chipsNotch = $derived(showHair ? notch.w : 0);
+	const toastNotch = $derived(!mainBubble && !showChips ? notch.w : 0);
+	const bubbleMax = $derived(d.bubbleMax - (headH - d.pillH) - notchPad);
 	// How far the hair falls over the open bar past the eyes' box: the message box keeps clear of it.
 	const hairIn = $derived(showHair && barOpen ? (app.layout.alignRight ? hairRoom.left : hairRoom.right) : 0);
 	// The mustache and beard sit on the pill's end while the head is pill-high.
@@ -210,6 +227,9 @@
 		style:--side="{side}px"
 		style:--chips="{strip - STRIP}px"
 		style:--gap="{strip + headH + GAP}px"
+		style:--notch-w="{chipsNotch}px"
+		style:--notch-pad="{notchPad}px"
+		style:--toast-notch="{toastNotch}px"
 		style:--bubble-max="{bubbleMax}px"
 		style:--bar-w="{d.barW}px"
 		style:--hair-in="{hairIn}px"
@@ -243,10 +263,10 @@
 				in:pop|global={{ y: above ? 10 : -10, duration: 280, delay: open ? 40 : 0 }}
 				out:fly={{ y: above ? 4 : -4, duration: regrow ? 0 : ms(140), easing: cubicIn }}
 			>
-				{#if showChips}
+				{#if chipsRow}
 					<div class="chips" bind:offsetHeight={chipsH}>
 						{#if attached}<Attachments {app} bind:peek={peekH} />{/if}
-						{#if metaInRow}<div class="float-meta"><Meta {app} look="merged" /></div>{/if}
+						{#if metaInRow && !metaOnTop}<div class="float-meta"><Meta {app} look="merged" /></div>{/if}
 					</div>
 				{/if}
 				{#if open && app.needsConnect}
@@ -256,7 +276,10 @@
 				{:else if transcript}
 					<div class="bubble transcript"><TranscriptList {app} items={app.transcript} /></div>
 				{:else if showReply && app.reply}
-					<div class="bubble reply-box" class:resting={!open}><ReplyBubble {app} reply={app.reply} max={bubbleMax - (showChips ? chipsH + 6 : 0)} bind:browsing /></div>
+					<div class="bubble reply-box" class:resting={!open}><ReplyBubble {app} reply={app.reply} max={bubbleMax - (chipsRow ? chipsH + 6 : 0) - (metaOnTop ? metaTopH + 6 : 0)} bind:browsing /></div>
+				{/if}
+				{#if metaOnTop}
+					<div class="meta-top" bind:offsetHeight={metaTopH}><Meta {app} look="merged" /></div>
 				{/if}
 				{#if app.toast}
 					<div class="bubble toast" role="status" in:pop={{ y: above ? 6 : -6, duration: 240 }}>
@@ -380,10 +403,33 @@
 		transform-origin: 100% 0;
 	}
 	.above .bubbles {
+		/* Under the hair over the eyes, which is drawn over the bubble's corner (z-index 2). */
+		z-index: 1;
 		top: auto;
 		bottom: var(--gap);
 		flex-direction: column-reverse;
 		transform-origin: 0 100%;
+		max-height: calc(var(--bubble-max) + var(--notch-pad));
+	}
+	/* The bubble keeps its text clear of that corner: a clear bottom border, with the bubble's
+	   background under it, whatever its own padding. */
+	.above .bubbles > .bubble:not(.toast) {
+		border-bottom: var(--notch-pad) solid transparent;
+	}
+	.above .transcript {
+		height: calc(var(--bubble-max) + var(--notch-pad));
+	}
+	.above.right .chips {
+		padding-right: var(--notch-w);
+	}
+	.above:not(.right) .chips {
+		padding-left: var(--notch-w);
+	}
+	.above.right .toast {
+		padding-right: calc(10px + var(--toast-notch));
+	}
+	.above:not(.right) .toast {
+		padding-left: calc(16px + var(--toast-notch));
 	}
 	.right.above .bubbles {
 		transform-origin: 100% 100%;
@@ -408,6 +454,14 @@
 	.float-meta {
 		flex: none;
 		margin-left: auto;
+	}
+	/* Over a reply above the bar, the meter sits at the top of the stack, at the eyes' end. */
+	.meta-top {
+		flex: none;
+		align-self: flex-start;
+	}
+	.right .meta-top {
+		align-self: flex-end;
 	}
 	/* Translucent and rounded, apart from the pill: the reply sits over whatever is behind. No
 	   outline, like the pill. */

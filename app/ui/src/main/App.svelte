@@ -64,17 +64,23 @@
 	const showBubble = $derived((open && (app.needsConnect || transcript || large)) || showReply || app.toast !== null || showChips);
 	const above = $derived(app.layout.above);
 	// Hair (an add-on) sits round the eyes, closed or open, and over the open bar where a lock
-	// falls onto it; not where the meter floats off the bar beside the eyes: the strip's pills, or,
-	// with the bubble above, the pills row next to the bar. A bubble below the pill covers hair that
+	// falls onto it; not where the strip's pills would be. A bubble below the pill covers hair that
 	// falls that far; under a bubble above it, the hair is drawn over the bubble's corner by the
 	// eyes (`notch`).
-	const showHair = $derived(faceState.hair !== "none" && !inStrip && !(above && metaInRow));
-	// What sits next to the bar keeps clear of that corner: attachments in the pills row and a
-	// toast on its own pad their eyes side; a bubble pads its bottom (past the pills row and its own
-	// 14 px) and gives up that room.
+	const showHair = $derived(faceState.hair !== "none" && !inStrip);
+	// What sits next to the bar keeps clear of that corner: the pills row and a toast on its own
+	// pad their eyes side; a bubble pads its bottom (past the pills row and its own 14 px) and
+	// gives up that room.
 	const notch = $derived(hairNotch(app.layout, hairRoom, d, headH));
 	const mainBubble = $derived((open && (app.needsConnect || large || transcript)) || showReply);
-	const notchPad = $derived(mainBubble ? Math.max(0, notch.h - (showChips ? chipsH + 6 : 0) - 14) : 0);
+	// Over a reply above the bar, the meter floats to the top of the stack, over the reply, rather
+	// than between the reply and the bar; with no reply it stays in the pills row by the bar.
+	const replyShown = $derived(showReply && !(open && (app.needsConnect || large || transcript)));
+	const metaOnTop = $derived(above && metaInRow && replyShown);
+	/** The pills row next to the bar: attachments, and the meter unless it is on top. */
+	const chipsRow = $derived(showChips && (attached || !metaOnTop));
+	let metaTopH = $state(0);
+	const notchPad = $derived(mainBubble ? Math.max(0, notch.h - (chipsRow ? chipsH + 6 : 0) - 14) : 0);
 	const chipsNotch = $derived(showHair ? notch.w : 0);
 	const toastNotch = $derived(!mainBubble && !showChips ? notch.w : 0);
 	const bubbleMax = $derived(d.bubbleMax - (headH - d.pillH) - notchPad);
@@ -257,10 +263,10 @@
 				in:pop|global={{ y: above ? 10 : -10, duration: 280, delay: open ? 40 : 0 }}
 				out:fly={{ y: above ? 4 : -4, duration: regrow ? 0 : ms(140), easing: cubicIn }}
 			>
-				{#if showChips}
+				{#if chipsRow}
 					<div class="chips" bind:offsetHeight={chipsH}>
 						{#if attached}<Attachments {app} bind:peek={peekH} />{/if}
-						{#if metaInRow}<div class="float-meta"><Meta {app} look="merged" /></div>{/if}
+						{#if metaInRow && !metaOnTop}<div class="float-meta"><Meta {app} look="merged" /></div>{/if}
 					</div>
 				{/if}
 				{#if open && app.needsConnect}
@@ -270,7 +276,10 @@
 				{:else if transcript}
 					<div class="bubble transcript"><TranscriptList {app} items={app.transcript} /></div>
 				{:else if showReply && app.reply}
-					<div class="bubble reply-box" class:resting={!open}><ReplyBubble {app} reply={app.reply} max={bubbleMax - (showChips ? chipsH + 6 : 0)} bind:browsing /></div>
+					<div class="bubble reply-box" class:resting={!open}><ReplyBubble {app} reply={app.reply} max={bubbleMax - (chipsRow ? chipsH + 6 : 0) - (metaOnTop ? metaTopH + 6 : 0)} bind:browsing /></div>
+				{/if}
+				{#if metaOnTop}
+					<div class="meta-top" bind:offsetHeight={metaTopH}><Meta {app} look="merged" /></div>
 				{/if}
 				{#if app.toast}
 					<div class="bubble toast" role="status" in:pop={{ y: above ? 6 : -6, duration: 240 }}>
@@ -445,6 +454,14 @@
 	.float-meta {
 		flex: none;
 		margin-left: auto;
+	}
+	/* Over a reply above the bar, the meter sits at the top of the stack, at the eyes' end. */
+	.meta-top {
+		flex: none;
+		align-self: flex-start;
+	}
+	.right .meta-top {
+		align-self: flex-end;
 	}
 	/* Translucent and rounded, apart from the pill: the reply sits over whatever is behind. No
 	   outline, like the pill. */

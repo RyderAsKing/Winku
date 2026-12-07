@@ -64,16 +64,18 @@
 	const showBubble = $derived((open && (app.needsConnect || transcript || large)) || showReply || app.toast !== null || showChips);
 	const above = $derived(app.layout.above);
 	// Hair (an add-on) sits round the eyes, closed or open, and over the open bar where a lock
-	// falls onto it; not where the strip's pills would be. A bubble below the pill covers hair that
+	// falls onto it; not where the meter floats off the bar beside the eyes: the strip's pills, or,
+	// with the bubble above, the pills row next to the bar. A bubble below the pill covers hair that
 	// falls that far; under a bubble above it, the hair is drawn over the bubble's corner by the
 	// eyes (`notch`).
-	const showHair = $derived(faceState.hair !== "none" && !inStrip);
-	// What sits next to the bar keeps clear of that corner: the pills row and a toast on its own
-	// pad their eyes side; a bubble pads its bottom (past the pills row and its own 14 px) and
-	// gives up that room.
+	const showHair = $derived(faceState.hair !== "none" && !inStrip && !(above && metaInRow));
+	// What sits next to the bar keeps clear of that corner: attachments in the pills row and a
+	// toast on its own pad their eyes side; a bubble pads its bottom (past the pills row and its own
+	// 14 px) and gives up that room.
 	const notch = $derived(hairNotch(app.layout, hairRoom, d, headH));
 	const mainBubble = $derived((open && (app.needsConnect || large || transcript)) || showReply);
 	const notchPad = $derived(mainBubble ? Math.max(0, notch.h - (showChips ? chipsH + 6 : 0) - 14) : 0);
+	const chipsNotch = $derived(showHair ? notch.w : 0);
 	const toastNotch = $derived(!mainBubble && !showChips ? notch.w : 0);
 	const bubbleMax = $derived(d.bubbleMax - (headH - d.pillH) - notchPad);
 	// How far the hair falls over the open bar past the eyes' box: the message box keeps clear of it.
@@ -219,7 +221,7 @@
 		style:--side="{side}px"
 		style:--chips="{strip - STRIP}px"
 		style:--gap="{strip + headH + GAP}px"
-		style:--notch-w="{notch.w}px"
+		style:--notch-w="{chipsNotch}px"
 		style:--notch-pad="{notchPad}px"
 		style:--toast-notch="{toastNotch}px"
 		style:--bubble-max="{bubbleMax}px"

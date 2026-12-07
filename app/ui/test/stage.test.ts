@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { AUTO_FOLD_MS, BUBBLE_RADIUS, barWidth, bubbleLinger, CHIP_H, collapseAfter, dimsFor, GAP, mayCollapse, SIZES, STRIP, shapesFor, stageSize, wideReasons } from "../src/main/stage.ts";
+import { AUTO_FOLD_MS, BUBBLE_RADIUS, barWidth, bubbleLinger, CHIP_H, collapseAfter, dimsFor, GAP, hairNotch, mayCollapse, NO_HAIR, SIZES, STRIP, shapesFor, stageSize, wideReasons } from "../src/main/stage.ts";
+import { hairReach } from "../src/lib/eyes/addons.ts";
 
 const small = SIZES.small;
 const rightBelow = { alignRight: true, above: false };
@@ -110,4 +111,30 @@ test("auto-collapse never folds mid-reply, while talking or speaking, or with un
 
 test("the auto-collapse fold is slower than closing the bar by hand", () => {
 	expect(AUTO_FOLD_MS).toBeGreaterThan(240);
+});
+
+test("low on the screen, the hair over the eyes covers the corner of the bubble above by the eyes", () => {
+	const room = hairReach("bun", small.pillW);
+	expect(room.above).toBeGreaterThan(GAP);
+	// Past the gap, as far up as the hair rises; the eyes' box and the hair past its inner side.
+	expect(hairNotch({ above: true, alignRight: true }, room, small, small.pillH)).toEqual({ w: small.pillW + room.left, h: room.above - GAP });
+	expect(hairNotch({ above: true, alignRight: false }, room, small, small.pillH)).toEqual({ w: small.pillW + room.right, h: room.above - GAP });
+});
+
+test("the hair's corner shrinks as the bar grows taller, and is none under the bar or with no hair", () => {
+	const room = hairReach("bun", small.pillW);
+	const low = { above: true, alignRight: true };
+	expect(hairNotch(low, room, small, small.pillH + 10).h).toBe(room.above - GAP - 10);
+	expect(hairNotch(low, room, small, small.pillH + room.above)).toEqual({ w: 0, h: 0 });
+	expect(hairNotch({ above: false, alignRight: true }, room, small, small.pillH)).toEqual({ w: 0, h: 0 });
+	expect(hairNotch(low, NO_HAIR, small, small.pillH)).toEqual({ w: 0, h: 0 });
+});
+
+test("low on the screen, the bubble above keeps its usual gap to the bar while hair is on", () => {
+	const room = hairReach("bun", small.pillW);
+	const low = { alignRight: true, above: true };
+	const bare = shapesFor(small, low, { headW: small.barW, headH: small.pillH, bubbleH: 120, hairRoom: room }).at(-1);
+	const [head, , bubble] = shapesFor(small, low, { headW: small.barW, headH: small.pillH, bubbleH: 120, hair: room, hairRoom: room });
+	expect(bubble).toEqual(bare);
+	expect(head.y - (bubble.y + bubble.h)).toBe(GAP);
 });

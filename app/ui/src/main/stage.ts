@@ -65,9 +65,22 @@ export const NO_HAIR: HairRoom = { left: 0, right: 0, above: 0, down: 0 };
 
 /** The strip on the pill's far side, px: `STRIP`, or taller while hair is on, so hair that rises
  * above the pill (or, low on the screen, hair that falls below a pill `pillH` tall) fits in the
- * window. The other way the hair has the bubble's room, and draws behind the bubble. */
+ * window. The other way the hair has the bubble's room: below the pill it falls behind the
+ * bubble, and above it, it is drawn over the bubble's corner (`hairNotch`). */
 export function stripFor(layout: Pick<Layout, "above">, room: HairRoom = NO_HAIR, pillH = 0): number {
 	return Math.max(STRIP, Math.ceil(layout.above ? room.down - pillH : room.above));
+}
+
+/** The corner of a bubble above the bar (low on the screen) that the hair over the eyes covers,
+ * px: `w` in from the bubble's eyes-side edge (the eyes' box and the hair past its inner side),
+ * `h` up from its bottom edge. The hair is drawn over that corner, so what sits next to the bar
+ * keeps clear of it. Zero with the bubble below or no hair. The eyes sit at the bottom of a bar
+ * `headH` tall, so a bar taller than the pill already holds that much of the hair. From the room
+ * kept for the hair, drawn or not, so nothing moves when the hair shows or hides. */
+export function hairNotch(layout: Pick<Layout, "above" | "alignRight">, room: HairRoom, d: Pick<Dims, "pillW" | "pillH">, headH: number): { w: number; h: number } {
+	const h = layout.above ? Math.ceil(room.above - Math.max(0, headH - d.pillH) - GAP) : 0;
+	if (h <= 0) return { w: 0, h: 0 };
+	return { w: d.pillW + Math.ceil(layout.alignRight ? room.left : room.right), h };
 }
 
 /** The stage's room past the pill's outer side, px: what the hair needs past either side, so the
